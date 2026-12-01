@@ -1,0 +1,65 @@
+<?php
+declare(strict_types=1);
+
+/** sidebar.php - navigation for signed-in pages (included by header.php). */
+$nav = [
+    ['key' => 'dashboard',  'label' => 'Dashboard',       'href' => 'dashboard.php',        'icon' => 'bi-grid-1x2'],
+    ['key' => 'documents',  'label' => 'My documents',    'href' => 'documents/index.php',  'icon' => 'bi-folder2-open'],
+    ['key' => 'upload',     'label' => 'Upload document', 'href' => 'documents/add.php',    'icon' => 'bi-cloud-arrow-up'],
+    ['key' => 'categories', 'label' => 'Categories',      'href' => 'categories/index.php', 'icon' => 'bi-tags'],
+    ['key' => 'profile',    'label' => 'Profile',         'href' => 'profile.php',          'icon' => 'bi-person-circle'],
+];
+if (($currentUser['role'] ?? '') === 'admin') {
+    $nav[] = ['key' => 'admin', 'label' => 'Admin', 'href' => 'admin/dashboard.php', 'icon' => 'bi-bar-chart'];
+}
+?>
+<aside class="dv-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="dvSidebar" aria-label="Sidebar">
+  <div class="offcanvas-header d-lg-none">
+    <span class="fw-semibold">Menu</span>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"
+            data-bs-target="#dvSidebar" aria-label="Close menu"></button>
+  </div>
+  <div class="offcanvas-body d-flex flex-column">
+    <div class="dv-sidebar-brand d-none d-lg-block">
+      <a class="dv-brand" href="<?= e(url('dashboard.php')) ?>">
+        <span class="dv-brand-mark"><i class="bi bi-safe2-fill" aria-hidden="true"></i></span><?= e(config('name')) ?>
+      </a>
+    </div>
+
+    <nav aria-label="Main">
+      <ul class="dv-nav">
+        <?php foreach ($nav as $item): ?>
+          <li>
+            <a href="<?= e(url($item['href'])) ?>"
+               class="<?= $activeNav === $item['key'] ? 'active' : '' ?>"
+               <?= $activeNav === $item['key'] ? 'aria-current="page"' : '' ?>>
+              <i class="bi <?= e($item['icon']) ?>" aria-hidden="true"></i><?= e($item['label']) ?>
+            </a>
+          </li>
+        <?php endforeach; ?>
+      </ul>
+    </nav>
+
+    <div class="dv-sidebar-footer">
+      <?php if ($currentUser): ?>
+        <div class="dv-sidebar-user mb-3">
+          <strong><?= e($currentUser['name'] ?? '') ?></strong>
+          <?= e($currentUser['email'] ?? '') ?>
+        </div>
+      <?php endif; ?>
+      <div class="d-flex align-items-center justify-content-between gap-2">
+        <form method="post" action="<?= e(url('logout.php')) ?>" class="m-0">
+          <?= Csrf::field() ?>
+          <button type="submit" class="btn btn-link dv-logout text-decoration-none p-0 border-0"
+                  style="color: rgba(255, 255, 255, 0.85);">
+            <i class="bi bi-box-arrow-right me-1" aria-hidden="true"></i>Sign out
+          </button>
+        </form>
+        <button type="button" class="dv-icon-btn d-none d-lg-inline-grid" data-theme-toggle
+                aria-pressed="false" aria-label="Dark mode">
+          <i class="bi bi-moon-stars" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</aside>

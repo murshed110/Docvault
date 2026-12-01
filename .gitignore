@@ -1,0 +1,27 @@
+
+# Private configuration
+config/app.php
+config/database.php
+.env
+.env.*
+
+# Private uploads and storage
+storage/
+uploads/
+docvault_storage/
+
+# Setup diagnostics
+setup_check.php
+
+# Logs and backups
+*.log
+*.bak
+*.zip
+*.sql
+!sql/schema.sql
+
+# Editor and OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
