@@ -1,16 +1,18 @@
 /* ==========================================================================
    DocVault design system
    Bootstrap 5.3 provides the grid and components; this file sets the look.
-   Palette: navy, blue, white and neutral gray. Light and dark themes.
+   Palette: black, dark ash, white and neutral gray. Light and dark themes.
    Theme is switched by the data-bs-theme attribute on <html>.
    ========================================================================== */
 
 :root {
   --dv-font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --dv-navy: #12264a;
-  --dv-navy-deep: #0a1220;
-  --dv-blue: #2a64cf;
-  --dv-blue-hover: #2158b8;
+  --dv-navy: #0c0f13;
+  --dv-navy-deep: #0c0f13;
+  --dv-blue: #1a1e24;
+  --dv-blue-hover: #2b313a;
+  --dv-accent-active: #0c0f13;
+  --dv-accent-border: #1a1e24;
   --dv-radius: 12px;
   --dv-sidebar-width: 260px;
 }
@@ -24,14 +26,14 @@
   --bs-secondary-color: #566277;
   --bs-border-color: #dde3ee;
   --dv-input-border: #dde3ee;
-  --bs-primary: #2a64cf;
-  --bs-primary-rgb: 42, 100, 207;
-  --bs-link-color: #2158b8;
-  --bs-link-color-rgb: 33, 88, 184;
-  --bs-link-hover-color: #12264a;
+  --bs-primary: #1a1e24;
+  --bs-primary-rgb: 26, 30, 36;
+  --bs-link-color: #2b313a;
+  --bs-link-color-rgb: 43, 49, 58;
+  --bs-link-hover-color: #0c0f13;
   --dv-surface: #ffffff;
   --dv-surface-muted: #eef1f7;
-  --dv-sidebar-bg: #12264a;
+  --dv-sidebar-bg: #0c0f13;
   --dv-ok: #1b7f5f;
   --dv-warn: #755000;
   --dv-bad: #a12c27;
@@ -41,7 +43,11 @@
   --dv-ok-border: #1b7f5f;
   --dv-warn-border: #755000;
   --dv-bad-border: #a12c27;
-  --dv-focus: #2a64cf;
+  --dv-focus: #646e7c;
+  --dv-blue: #1a1e24;
+  --dv-blue-hover: #2b313a;
+  --dv-accent-active: #0c0f13;
+  --dv-accent-border: #1a1e24;
 }
 
 /* ---- Dark theme ---- */
@@ -51,9 +57,11 @@
   --bs-secondary-color: #9aa4b2;
   --bs-border-color: #2b313a;
   --dv-input-border: #646e7c;
-  --bs-link-color: #7aa4f2;
-  --bs-link-color-rgb: 122, 164, 242;
-  --bs-link-hover-color: #a9c5ff;
+  --bs-primary: #2b313a;
+  --bs-primary-rgb: 43, 49, 58;
+  --bs-link-color: #c5ccd6;
+  --bs-link-color-rgb: 197, 204, 214;
+  --bs-link-hover-color: #ffffff;
   --dv-surface: #1a1e24;
   --dv-surface-muted: #15191e;
   --dv-sidebar-bg: #0c0f13;
@@ -66,7 +74,11 @@
   --dv-ok-border: #8de0bd;
   --dv-warn-border: #f4cf77;
   --dv-bad-border: #ffaaa3;
-  --dv-focus: #7aa4f2;
+  --dv-focus: #9aa4b2;
+  --dv-blue: #2b313a;
+  --dv-blue-hover: #38404c;
+  --dv-accent-active: #20252d;
+  --dv-accent-border: #4a5360;
 }
 
 body {
@@ -88,13 +100,13 @@ h1, h2, h3, h4, h5, h6 {
 
 .btn-primary {
   --bs-btn-bg: var(--dv-blue);
-  --bs-btn-border-color: var(--dv-blue);
+  --bs-btn-border-color: var(--dv-accent-border);
   --bs-btn-hover-bg: var(--dv-blue-hover);
   --bs-btn-hover-border-color: var(--dv-blue-hover);
-  --bs-btn-active-bg: #1b4a9a;
-  --bs-btn-active-border-color: #1b4a9a;
+  --bs-btn-active-bg: var(--dv-accent-active);
+  --bs-btn-active-border-color: var(--dv-accent-active);
   --bs-btn-disabled-bg: var(--dv-blue);
-  --bs-btn-disabled-border-color: var(--dv-blue);
+  --bs-btn-disabled-border-color: var(--dv-accent-border);
   --bs-btn-color: #fff;
   --bs-btn-hover-color: #fff;
   --bs-btn-active-color: #fff;
@@ -102,10 +114,13 @@ h1, h2, h3, h4, h5, h6 {
 
 .btn-outline-primary {
   --bs-btn-color: var(--bs-link-color);
-  --bs-btn-border-color: var(--bs-link-color);
+  --bs-btn-border-color: var(--dv-input-border);
   --bs-btn-hover-bg: var(--dv-blue);
-  --bs-btn-hover-border-color: var(--dv-blue);
+  --bs-btn-hover-border-color: var(--dv-accent-border);
   --bs-btn-hover-color: #fff;
+  --bs-btn-active-bg: var(--dv-accent-active);
+  --bs-btn-active-border-color: var(--dv-accent-active);
+  --bs-btn-active-color: #fff;
 }
 
 /* ---- Forms ---- */
@@ -596,6 +611,7 @@ h1, h2, h3, h4, h5, h6 {
     height: 100vh;
     /* Override Bootstrap .offcanvas-lg background-color: transparent !important */
     background-color: var(--dv-sidebar-bg) !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
   }
 }
 .dv-sidebar .offcanvas-body { padding: 1rem; }
@@ -615,7 +631,7 @@ h1, h2, h3, h4, h5, h6 {
 .dv-nav a:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .dv-nav a.active {
   background: rgba(255, 255, 255, 0.12);
-  border-left-color: var(--dv-focus);
+  border-left-color: #9aa4b2;
   color: #fff;
   font-weight: 500;
 }
