@@ -661,6 +661,193 @@ h1, h2, h3, h4, h5, h6 {
 /* ---- Loading overlay on buttons ---- */
 .dv-btn-loading { pointer-events: none; opacity: 0.8; }
 
+/* ---- Dashboard ---- */
+.dv-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.dv-page-header .dv-page-subtitle { margin-bottom: 0; }
+.dv-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.dv-stat-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.85rem;
+  height: 100%;
+  padding: 1.1rem 1.15rem;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+a.dv-stat-card:hover {
+  border-color: color-mix(in srgb, var(--bs-link-color) 45%, var(--bs-border-color));
+  transform: translateY(-1px);
+}
+.dv-stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.dv-stat-label {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--bs-secondary-color);
+}
+.dv-stat-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bs-link-color) 11%, var(--dv-surface));
+  color: var(--bs-link-color);
+  font-size: 1rem;
+}
+.dv-stat-icon-ok {
+  background: var(--dv-ok-bg);
+  color: var(--dv-ok);
+}
+.dv-stat-icon-soon {
+  background: var(--dv-warn-bg);
+  color: var(--dv-warn);
+}
+.dv-stat-icon-bad {
+  background: var(--dv-bad-bg);
+  color: var(--dv-bad);
+}
+.dv-stat-value {
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--bs-body-color);
+}
+.dv-stat-meta {
+  font-size: 0.78rem;
+  color: var(--bs-secondary-color);
+}
+
+.dv-card-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.dv-card-header-link {
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.dv-card-header-link:hover { text-decoration: underline; }
+
+.dv-doc-title {
+  font-weight: 600;
+  color: var(--bs-body-color);
+  text-decoration: none;
+}
+a.dv-doc-title:hover {
+  color: var(--bs-link-color);
+  text-decoration: underline;
+}
+.dv-doc-meta {
+  font-size: 0.78rem;
+  color: var(--bs-secondary-color);
+}
+.dv-category-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface-muted);
+  font-size: 0.78rem;
+  color: var(--bs-body-color);
+  white-space: nowrap;
+}
+
+.dv-activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dv-activity-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  padding: 0.9rem 1.15rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+.dv-activity-item:last-child { border-bottom: 0; }
+.dv-activity-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  margin-top: 0.1rem;
+  border-radius: 9px;
+  background: var(--dv-surface-muted);
+  color: var(--bs-link-color);
+  font-size: 0.95rem;
+}
+.dv-activity-icon-bad {
+  background: var(--dv-bad-bg);
+  color: var(--dv-bad);
+}
+.dv-activity-icon-ok {
+  background: var(--dv-ok-bg);
+  color: var(--dv-ok);
+}
+.dv-activity-body {
+  min-width: 0;
+  flex: 1;
+}
+.dv-activity-title {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--bs-body-color);
+  word-break: break-word;
+}
+.dv-activity-meta {
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--bs-secondary-color);
+}
+
+.dv-alert-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  margin-bottom: 1.25rem;
+  border-radius: var(--dv-radius);
+  border: 1px solid var(--dv-warn-border);
+  background: var(--dv-warn-bg);
+  color: var(--dv-warn);
+  font-size: 0.88rem;
+}
+.dv-alert-banner-text {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 500;
+}
+
 /* ---- Toasts ---- */
 #dvToastArea { z-index: 2100; }
 
