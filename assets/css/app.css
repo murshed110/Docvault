@@ -579,11 +579,12 @@ h1, h2, h3, h4, h5, h6 {
   border-bottom: 1px solid var(--bs-border-color);
 }
 
-.dv-sidebar {
+.dv-sidebar,
+.dv-sidebar.offcanvas-lg {
   --bs-offcanvas-width: var(--dv-sidebar-width);
   --bs-offcanvas-bg: var(--dv-sidebar-bg);
   --bs-offcanvas-color: #fff;
-  background: var(--dv-sidebar-bg);
+  background-color: var(--dv-sidebar-bg);
   color: #fff;
 }
 @media (min-width: 992px) {
@@ -593,6 +594,8 @@ h1, h2, h3, h4, h5, h6 {
     position: sticky;
     top: 0;
     height: 100vh;
+    /* Override Bootstrap .offcanvas-lg background-color: transparent !important */
+    background-color: var(--dv-sidebar-bg) !important;
   }
 }
 .dv-sidebar .offcanvas-body { padding: 1rem; }
