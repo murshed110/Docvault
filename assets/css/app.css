@@ -988,6 +988,50 @@ a.dv-doc-title:hover {
   .dv-cat-actions form .btn { width: 100%; }
 }
 
+/* ---- Documents ---- */
+.dv-input-addon {
+  background: var(--dv-surface-muted);
+  border-color: var(--dv-input-border);
+  color: var(--bs-secondary-color);
+}
+.dv-filetype-badge {
+  display: inline-block;
+  padding: 0.16rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface-muted);
+  color: var(--bs-body-color);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+.dv-doc-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+.dv-upload-tips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+  font-size: 0.86rem;
+  color: var(--bs-secondary-color);
+}
+.dv-upload-tips li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+.dv-upload-tips i {
+  flex: 0 0 auto;
+  margin-top: 0.15rem;
+  color: var(--bs-body-color);
+  font-size: 0.95rem;
+}
+
 /* ---- Toasts ---- */
 #dvToastArea { z-index: 2100; }
 
