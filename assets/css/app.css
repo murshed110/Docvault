@@ -48,6 +48,10 @@
   --dv-blue-hover: #2b313a;
   --dv-accent-active: #0c0f13;
   --dv-accent-border: #1a1e24;
+  --dv-bg-overlay: linear-gradient(135deg, rgba(247, 250, 252, 0.32), rgba(243, 245, 249, 0.22));
+  --dv-surface-glass: rgba(255, 255, 255, 0.84);
+  --dv-nav-glass: rgba(255, 255, 255, 0.78);
+  --dv-card-shadow: 0 4px 24px rgba(12, 15, 19, 0.06);
 }
 
 /* ---- Dark theme ---- */
@@ -79,14 +83,33 @@
   --dv-blue-hover: #38404c;
   --dv-accent-active: #20252d;
   --dv-accent-border: #4a5360;
+  --dv-bg-overlay: linear-gradient(135deg, rgba(11, 14, 18, 0.88), rgba(17, 20, 24, 0.92));
+  --dv-surface-glass: rgba(26, 30, 36, 0.84);
+  --dv-nav-glass: rgba(18, 22, 27, 0.82);
+  --dv-card-shadow: 0 6px 28px rgba(0, 0, 0, 0.28);
 }
 
 body {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
   font-family: var(--dv-font);
   font-size: 0.95rem;
   line-height: 1.55;
   background: var(--bs-body-bg);
   color: var(--bs-body-color);
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--dv-bg-overlay), url("../images/bg-mesh.jpg");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -159,9 +182,12 @@ h1, h2, h3, h4, h5, h6 {
 
 /* ---- Cards ---- */
 .dv-card {
-  background: var(--dv-surface);
+  background: var(--dv-surface-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--bs-border-color);
   border-radius: var(--dv-radius);
+  box-shadow: var(--dv-card-shadow);
 }
 .dv-card-header {
   padding: 0.9rem 1.15rem;
@@ -220,7 +246,9 @@ h1, h2, h3, h4, h5, h6 {
   position: sticky;
   top: 0;
   z-index: 1020;
-  background: var(--dv-surface);
+  background: var(--dv-nav-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--bs-border-color);
 }
 .dv-public-nav-inner { display: flex; align-items: center; gap: 1rem; }
@@ -228,6 +256,9 @@ h1, h2, h3, h4, h5, h6 {
 .dv-public-actions { display: flex; align-items: center; gap: 0.5rem; }
 .dv-public-actions .btn { min-height: 40px; }
 .dv-public-footer {
+  background: var(--dv-nav-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border-top: 1px solid var(--bs-border-color);
   color: var(--bs-secondary-color);
   font-size: 0.85rem;
@@ -596,7 +627,9 @@ h1, h2, h3, h4, h5, h6 {
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.65rem 1rem;
-  background: var(--dv-surface);
+  background: var(--dv-nav-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--bs-border-color);
 }
 
