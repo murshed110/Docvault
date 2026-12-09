@@ -226,7 +226,9 @@ require BASE_PATH . '/includes/header.php';
             ?>
             <tr>
               <td>
-                <div class="dv-doc-title"><?= e($doc['title']) ?></div>
+                <a class="dv-doc-title" href="<?= e(url('documents/view.php?id=' . $docId)) ?>">
+                  <?= e($doc['title']) ?>
+                </a>
                 <div class="dv-doc-meta">
                   <?= $personName !== '' ? e($personName) . ' &middot; ' : '' ?>
                   <?= e($doc['original_filename']) ?>
@@ -256,6 +258,11 @@ require BASE_PATH . '/includes/header.php';
               </td>
               <td class="text-end text-nowrap">
                 <div class="dv-doc-actions">
+                  <a class="btn btn-sm btn-outline-primary"
+                     href="<?= e(url('documents/view.php?id=' . $docId)) ?>"
+                     aria-label="Preview <?= e($doc['title']) ?>">
+                    <i class="bi bi-eye me-1" aria-hidden="true"></i>Preview
+                  </a>
                   <a class="btn btn-sm btn-outline-primary"
                      href="<?= e(url('documents/edit.php?id=' . $docId)) ?>"
                      aria-label="Edit <?= e($doc['title']) ?>">

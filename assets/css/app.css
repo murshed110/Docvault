@@ -1100,6 +1100,52 @@ a.dv-doc-title:hover {
   word-break: break-word;
 }
 
+/* ---- Document preview ---- */
+.dv-preview-frame-wrap {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface-muted);
+}
+.dv-preview-frame {
+  display: block;
+  width: 100%;
+  height: min(72vh, 760px);
+  min-height: 420px;
+  border: 0;
+  background: #ffffff;
+}
+.dv-preview-image-wrap {
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface-muted);
+}
+.dv-preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 72vh;
+  height: auto;
+  border-radius: 6px;
+}
+.dv-preview-docx {
+  max-height: min(68vh, 680px);
+  overflow-y: auto;
+  padding: 1.5rem;
+  border-radius: 10px;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface);
+  color: var(--bs-body-color);
+  line-height: 1.65;
+}
+.dv-preview-docx p:last-child { margin-bottom: 0; }
+.dv-preview-notes {
+  font-weight: 400;
+  white-space: pre-wrap;
+}
+
 /* ---- Toasts ---- */
 #dvToastArea { z-index: 2100; }
 

@@ -547,6 +547,120 @@ final class Document
     }
 
     /**
+     * MIME types safe to stream directly with Content-Disposition: inline.
+     *
+     * @return array<int, string>
+     */
+    public static function inlinePreviewMimes(): array
+    {
+        return ['application/pdf', 'image/jpeg', 'image/png'];
+    }
+
+    public static function isInlinePreviewable(string $mime): bool
+    {
+        return in_array(strtolower($mime), self::inlinePreviewMimes(), true);
+    }
+
+    /**
+     * Verify ownership, locate physical file safely, and verify actual file MIME
+     * consistency before serving an in-browser preview.
+     *
+     * @return array{ok: bool, status: string, document: ?array<string, mixed>, full_path: ?string, mime: string}
+     */
+    public static function preparePreview(int $userId, int $documentId): array
+    {
+        $doc = self::findForUser($documentId, $userId);
+        if ($doc === null) {
+            return ['ok' => false, 'status' => 'not_found', 'document' => null, 'full_path' => null, 'mime' => ''];
+        }
+
+        $fullPath = self::resolveSafeFilePath((string) $doc['file_path']);
+        if ($fullPath === null) {
+            error_log('DocVault missing or unsafe file path for preview of document #' . $documentId);
+            return ['ok' => false, 'status' => 'missing_file', 'document' => $doc, 'full_path' => null, 'mime' => ''];
+        }
+
+        $storedMime = strtolower((string) $doc['file_type']);
+        $allowedMimes = array_values(array_unique(self::allowedTypes()));
+        if (!in_array($storedMime, $allowedMimes, true)) {
+            return ['ok' => false, 'status' => 'unsupported', 'document' => $doc, 'full_path' => $fullPath, 'mime' => ''];
+        }
+
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $actualMime = $finfo->file($fullPath);
+        if (!is_string($actualMime) || $actualMime === '') {
+            return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => ''];
+        }
+
+        if ($storedMime === self::DOCX_MIME) {
+            $docxCandidates = [self::DOCX_MIME, 'application/zip', 'application/x-zip-compressed'];
+            if (!in_array($actualMime, $docxCandidates, true) || !self::isValidDocxArchive($fullPath)) {
+                return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => ''];
+            }
+            return ['ok' => true, 'status' => 'ok', 'document' => $doc, 'full_path' => $fullPath, 'mime' => self::DOCX_MIME];
+        }
+
+        if (strtolower($actualMime) !== $storedMime) {
+            return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => ''];
+        }
+
+        return ['ok' => true, 'status' => 'ok', 'document' => $doc, 'full_path' => $fullPath, 'mime' => $storedMime];
+    }
+
+    /**
+     * Safely extract plain-text paragraphs from a verified DOCX archive using built-in
+     * ZipArchive + DOMDocument (no external dependencies, no network/XXE loading).
+     *
+     * @return array<int, string>|null
+     */
+    public static function extractDocxParagraphs(string $fullPath, int $maxXmlBytes = 2097152): ?array
+    {
+        if (!class_exists('ZipArchive') || !class_exists('DOMDocument')) {
+            return null;
+        }
+
+        $zip = new ZipArchive();
+        if ($zip->open($fullPath) !== true) {
+            return null;
+        }
+
+        $stat = $zip->statName('word/document.xml');
+        if ($stat === false || (int) ($stat['size'] ?? 0) > $maxXmlBytes) {
+            $zip->close();
+            return null;
+        }
+
+        $xml = $zip->getFromName('word/document.xml');
+        $zip->close();
+        if (!is_string($xml) || trim($xml) === '') {
+            return null;
+        }
+
+        $dom = new DOMDocument();
+        $loaded = @$dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+        if (!$loaded) {
+            return null;
+        }
+
+        $xpath = new DOMXPath($dom);
+        $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+        $pNodes = $xpath->query('//w:body//w:p');
+        if ($pNodes === false) {
+            return null;
+        }
+
+        $paragraphs = [];
+        foreach ($pNodes as $pNode) {
+            $text = trim(preg_replace('/\s+/u', ' ', (string) $pNode->textContent) ?? '');
+            if ($text !== '') {
+                $paragraphs[] = $text;
+            }
+        }
+
+        return $paragraphs;
+    }
+
+    /**
      * Verify ownership, locate the physical file safely, and log the download event.
      *
      * @return array{ok: bool, status: string, document: ?array<string, mixed>, full_path: ?string}
