@@ -113,8 +113,35 @@ final class Document
     }
 
     /**
+     * Distinct family member / person names from the authenticated user's own documents.
+     *
+     * @return array<int, string>
+     */
+    public static function personNamesForUser(int $userId): array
+    {
+        $stmt = Database::connection()->prepare(
+            "SELECT DISTINCT person_name
+             FROM documents
+             WHERE user_id = :user_id
+               AND person_name IS NOT NULL
+               AND TRIM(person_name) <> ''
+             ORDER BY person_name ASC"
+        );
+        $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+
+        $names = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $name) {
+            if (is_string($name) && trim($name) !== '') {
+                $names[] = $name;
+            }
+        }
+        return $names;
+    }
+
+    /**
      * List documents belonging only to the authenticated user, with optional
-     * title search and category filtering.
+     * title search, category filtering, family member filtering, and expiry status filtering.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -122,7 +149,9 @@ final class Document
         int $userId,
         string $search = '',
         ?int $categoryId = null,
-        bool $uncategorisedOnly = false
+        bool $uncategorisedOnly = false,
+        ?string $personName = null,
+        ?string $status = null
     ): array {
         $sql = 'SELECT d.id, d.category_id, d.title, d.person_name, d.original_filename,
                        d.stored_filename, d.file_type, d.file_size, d.notes, d.expiry_date,
@@ -142,6 +171,29 @@ final class Document
             $sql .= ' AND d.category_id = :category_id';
         }
 
+        $personName = $personName !== null ? trim($personName) : '';
+        if ($personName !== '') {
+            $sql .= ' AND d.person_name = :person_name';
+        }
+
+        $normalizedStatus = $status !== null ? strtolower(trim($status)) : '';
+        $today = '';
+        $warningEnd = '';
+        if (in_array($normalizedStatus, ['valid', 'expiring_soon', 'expired'], true)) {
+            $warningDays = max(0, (int) config('expiry_warning_days', 30));
+            $todayDate = new DateTimeImmutable('today');
+            $today = $todayDate->format('Y-m-d');
+            $warningEnd = $todayDate->modify('+' . $warningDays . ' days')->format('Y-m-d');
+
+            if ($normalizedStatus === 'valid') {
+                $sql .= ' AND (d.expiry_date IS NULL OR d.expiry_date > :warn_end)';
+            } elseif ($normalizedStatus === 'expiring_soon') {
+                $sql .= ' AND d.expiry_date IS NOT NULL AND d.expiry_date >= :today AND d.expiry_date <= :warn_end';
+            } elseif ($normalizedStatus === 'expired') {
+                $sql .= ' AND d.expiry_date IS NOT NULL AND d.expiry_date < :today';
+            }
+        }
+
         $sql .= ' ORDER BY d.created_at DESC, d.id DESC';
 
         $stmt = Database::connection()->prepare($sql);
@@ -154,6 +206,19 @@ final class Document
 
         if (!$uncategorisedOnly && $categoryId !== null) {
             $stmt->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
+        }
+
+        if ($personName !== '') {
+            $stmt->bindValue(':person_name', $personName);
+        }
+
+        if ($normalizedStatus === 'valid') {
+            $stmt->bindValue(':warn_end', $warningEnd);
+        } elseif ($normalizedStatus === 'expiring_soon') {
+            $stmt->bindValue(':today', $today);
+            $stmt->bindValue(':warn_end', $warningEnd);
+        } elseif ($normalizedStatus === 'expired') {
+            $stmt->bindValue(':today', $today);
         }
 
         $stmt->execute();
@@ -200,76 +265,13 @@ final class Document
      */
     public static function upload(int $userId, array $input, ?array $file): array
     {
-        $errors = [];
-
-        // 1. Validate title
-        $rawTitle = is_string($input['title'] ?? null) ? $input['title'] : '';
-        $title = self::cleanSingleLine($rawTitle);
-        if ($title === null) {
-            $errors['title'] = 'Document name contains invalid characters.';
-            $title = '';
-        } elseif ($title === '') {
-            $errors['title'] = 'Document name is required.';
-        } elseif (mb_strlen($title) > self::TITLE_MAX_LENGTH) {
-            $errors['title'] = 'Document name must be ' . self::TITLE_MAX_LENGTH . ' characters or fewer.';
-        }
-
-        // 2. Validate optional category (must belong to the authenticated user)
-        $rawCategory = $input['category_id'] ?? '';
-        $categoryId = null;
-        if (is_string($rawCategory) && trim($rawCategory) !== '') {
-            $parsedCat = filter_var($rawCategory, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($parsedCat === false || Category::findForUser($parsedCat, $userId) === null) {
-                $errors['category_id'] = 'Please select a valid category.';
-            } else {
-                $categoryId = $parsedCat;
-            }
-        } elseif (is_int($rawCategory) && $rawCategory > 0) {
-            if (Category::findForUser($rawCategory, $userId) === null) {
-                $errors['category_id'] = 'Please select a valid category.';
-            } else {
-                $categoryId = $rawCategory;
-            }
-        } elseif ($rawCategory !== '' && $rawCategory !== null) {
-            $errors['category_id'] = 'Please select a valid category.';
-        }
-
-        // 3. Validate optional family member / person_name
-        $rawPerson = is_string($input['person_name'] ?? null) ? $input['person_name'] : '';
-        $personName = self::cleanSingleLine($rawPerson);
-        if ($personName === null) {
-            $errors['person_name'] = 'Family member name contains invalid characters.';
-            $personName = null;
-        } elseif ($personName === '') {
-            $personName = null;
-        } elseif (mb_strlen($personName) > self::PERSON_MAX_LENGTH) {
-            $errors['person_name'] = 'Family member name must be ' . self::PERSON_MAX_LENGTH . ' characters or fewer.';
-        }
-
-        // 4. Validate optional expiry_date (YYYY-MM-DD)
-        $rawExpiry = is_string($input['expiry_date'] ?? null) ? trim($input['expiry_date']) : '';
-        $expiryDate = null;
-        if ($rawExpiry !== '') {
-            $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $rawExpiry);
-            if ($dt === false || $dt->format('Y-m-d') !== $rawExpiry) {
-                $errors['expiry_date'] = 'Please enter a valid expiry date.';
-            } else {
-                $expiryDate = $rawExpiry;
-            }
-        }
-
-        // 5. Validate optional notes
-        $rawNotes = is_string($input['notes'] ?? null) ? trim($input['notes']) : '';
-        $notes = null;
-        if ($rawNotes !== '') {
-            if (!mb_check_encoding($rawNotes, 'UTF-8') || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $rawNotes) === 1) {
-                $errors['notes'] = 'Notes contain invalid characters.';
-            } elseif (mb_strlen($rawNotes) > self::NOTES_MAX_LENGTH) {
-                $errors['notes'] = 'Notes must be ' . self::NOTES_MAX_LENGTH . ' characters or fewer.';
-            } else {
-                $notes = $rawNotes;
-            }
-        }
+        $meta = self::validateMetadata($userId, $input);
+        $errors = $meta['errors'];
+        $title = $meta['title'];
+        $categoryId = $meta['category_id'];
+        $personName = $meta['person_name'];
+        $expiryDate = $meta['expiry_date'];
+        $notes = $meta['notes'];
 
         // 6. Validate uploaded file (extension, actual size, actual MIME type)
         $fileCheck = self::validateUploadedFile($file);
@@ -372,6 +374,176 @@ final class Document
         }
 
         return ['ok' => true, 'errors' => [], 'document_id' => $documentId, 'title' => $title];
+    }
+
+    /**
+     * Update metadata (title, category, person_name, expiry_date, notes) for an owned document.
+     * Never modifies the stored physical file or file metadata columns.
+     *
+     * @param array<string, mixed> $input
+     * @return array{ok: bool, status: string, errors: array<string, string>, title: string}
+     */
+    public static function updateMetadata(int $userId, int $documentId, array $input): array
+    {
+        $meta = self::validateMetadata($userId, $input);
+        if ($meta['errors'] !== []) {
+            return ['ok' => false, 'status' => 'invalid', 'errors' => $meta['errors'], 'title' => $meta['title']];
+        }
+
+        $pdo = Database::connection();
+        try {
+            $pdo->beginTransaction();
+
+            $stmt = $pdo->prepare(
+                'SELECT id, title, category_id, person_name, expiry_date, notes
+                 FROM documents
+                 WHERE id = :id AND user_id = :user_id
+                 FOR UPDATE'
+            );
+            $stmt->bindValue(':id', $documentId, PDO::PARAM_INT);
+            $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
+            $stmt->execute();
+            $current = $stmt->fetch();
+
+            if ($current === false) {
+                $pdo->commit();
+                return ['ok' => false, 'status' => 'not_found', 'errors' => ['form' => 'That document could not be found.'], 'title' => ''];
+            }
+
+            $currentCategory = $current['category_id'] !== null ? (int) $current['category_id'] : null;
+            $currentPerson = $current['person_name'] !== null && $current['person_name'] !== '' ? (string) $current['person_name'] : null;
+            $currentExpiry = $current['expiry_date'] !== null && $current['expiry_date'] !== '' ? (string) $current['expiry_date'] : null;
+            $currentNotes = $current['notes'] !== null && $current['notes'] !== '' ? (string) $current['notes'] : null;
+
+            if (
+                (string) $current['title'] === $meta['title']
+                && $currentCategory === $meta['category_id']
+                && $currentPerson === $meta['person_name']
+                && $currentExpiry === $meta['expiry_date']
+                && $currentNotes === $meta['notes']
+            ) {
+                $pdo->commit();
+                return ['ok' => true, 'status' => 'unchanged', 'errors' => [], 'title' => $meta['title']];
+            }
+
+            $upd = $pdo->prepare(
+                'UPDATE documents
+                 SET title = :title,
+                     category_id = :category_id,
+                     person_name = :person_name,
+                     expiry_date = :expiry_date,
+                     notes = :notes
+                 WHERE id = :id AND user_id = :user_id'
+            );
+            $upd->bindValue(':title', $meta['title']);
+            if ($meta['category_id'] === null) {
+                $upd->bindValue(':category_id', null, PDO::PARAM_NULL);
+            } else {
+                $upd->bindValue(':category_id', $meta['category_id'], PDO::PARAM_INT);
+            }
+            $upd->bindValue(':person_name', $meta['person_name'], $meta['person_name'] === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $upd->bindValue(':expiry_date', $meta['expiry_date'], $meta['expiry_date'] === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $upd->bindValue(':notes', $meta['notes'], $meta['notes'] === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $upd->bindValue(':id', $documentId, PDO::PARAM_INT);
+            $upd->bindValue(':user_id', $userId, PDO::PARAM_INT);
+            $upd->execute();
+
+            self::recordActivity($pdo, $userId, $documentId, 'update', $meta['title']);
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('DocVault document update failed: ' . $e->getMessage());
+            return ['ok' => false, 'status' => 'update_failed', 'errors' => ['form' => 'Could not update document details. Please try again.'], 'title' => $meta['title']];
+        }
+
+        return ['ok' => true, 'status' => 'updated', 'errors' => [], 'title' => $meta['title']];
+    }
+
+    /**
+     * Validate document metadata fields shared by upload() and updateMetadata().
+     *
+     * @param array<string, mixed> $input
+     * @return array{errors: array<string, string>, title: string, category_id: ?int, person_name: ?string, expiry_date: ?string, notes: ?string}
+     */
+    private static function validateMetadata(int $userId, array $input): array
+    {
+        $errors = [];
+
+        $rawTitle = is_string($input['title'] ?? null) ? $input['title'] : '';
+        $title = self::cleanSingleLine($rawTitle);
+        if ($title === null) {
+            $errors['title'] = 'Document name contains invalid characters.';
+            $title = '';
+        } elseif ($title === '') {
+            $errors['title'] = 'Document name is required.';
+        } elseif (mb_strlen($title) > self::TITLE_MAX_LENGTH) {
+            $errors['title'] = 'Document name must be ' . self::TITLE_MAX_LENGTH . ' characters or fewer.';
+        }
+
+        $rawCategory = $input['category_id'] ?? '';
+        $categoryId = null;
+        if (is_string($rawCategory) && trim($rawCategory) !== '') {
+            $parsedCat = filter_var($rawCategory, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($parsedCat === false || Category::findForUser($parsedCat, $userId) === null) {
+                $errors['category_id'] = 'Please select a valid category.';
+            } else {
+                $categoryId = $parsedCat;
+            }
+        } elseif (is_int($rawCategory) && $rawCategory > 0) {
+            if (Category::findForUser($rawCategory, $userId) === null) {
+                $errors['category_id'] = 'Please select a valid category.';
+            } else {
+                $categoryId = $rawCategory;
+            }
+        } elseif ($rawCategory !== '' && $rawCategory !== null) {
+            $errors['category_id'] = 'Please select a valid category.';
+        }
+
+        $rawPerson = is_string($input['person_name'] ?? null) ? $input['person_name'] : '';
+        $personName = self::cleanSingleLine($rawPerson);
+        if ($personName === null) {
+            $errors['person_name'] = 'Family member name contains invalid characters.';
+            $personName = null;
+        } elseif ($personName === '') {
+            $personName = null;
+        } elseif (mb_strlen($personName) > self::PERSON_MAX_LENGTH) {
+            $errors['person_name'] = 'Family member name must be ' . self::PERSON_MAX_LENGTH . ' characters or fewer.';
+        }
+
+        $rawExpiry = is_string($input['expiry_date'] ?? null) ? trim($input['expiry_date']) : '';
+        $expiryDate = null;
+        if ($rawExpiry !== '') {
+            $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $rawExpiry);
+            if ($dt === false || $dt->format('Y-m-d') !== $rawExpiry) {
+                $errors['expiry_date'] = 'Please enter a valid expiry date.';
+            } else {
+                $expiryDate = $rawExpiry;
+            }
+        }
+
+        $rawNotes = is_string($input['notes'] ?? null) ? trim($input['notes']) : '';
+        $notes = null;
+        if ($rawNotes !== '') {
+            if (!mb_check_encoding($rawNotes, 'UTF-8') || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $rawNotes) === 1) {
+                $errors['notes'] = 'Notes contain invalid characters.';
+            } elseif (mb_strlen($rawNotes) > self::NOTES_MAX_LENGTH) {
+                $errors['notes'] = 'Notes must be ' . self::NOTES_MAX_LENGTH . ' characters or fewer.';
+            } else {
+                $notes = $rawNotes;
+            }
+        }
+
+        return [
+            'errors'      => $errors,
+            'title'       => $title,
+            'category_id' => $categoryId,
+            'person_name' => $personName,
+            'expiry_date' => $expiryDate,
+            'notes'       => $notes,
+        ];
     }
 
     /**

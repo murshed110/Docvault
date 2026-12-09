@@ -43,9 +43,13 @@ function dv_docs_expiry_badge(?string $expiryDate, string $today, string $warnin
 
 $categories = Category::allForUser($userId);
 $categoryIds = array_column($categories, 'id');
+$personNames = Document::personNamesForUser($userId);
 
 $search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 $rawCategory = is_string($_GET['category'] ?? null) ? trim($_GET['category']) : '';
+$selectedPerson = is_string($_GET['person'] ?? null) ? trim($_GET['person']) : '';
+$rawStatus = is_string($_GET['status'] ?? null) ? strtolower(trim($_GET['status'])) : '';
+$selectedStatus = in_array($rawStatus, ['valid', 'expiring_soon', 'expired'], true) ? $rawStatus : '';
 
 $selectedCategory = '';
 $filterCategoryId = null;
@@ -62,9 +66,16 @@ if ($rawCategory === 'uncategorised') {
     }
 }
 
-$hasFilters = $search !== '' || $selectedCategory !== '';
+$hasFilters = $search !== '' || $selectedCategory !== '' || $selectedPerson !== '' || $selectedStatus !== '';
 $totalDocumentCount = Document::countForUser($userId);
-$documents = Document::listForUser($userId, $search, $filterCategoryId, $uncategorisedOnly);
+$documents = Document::listForUser(
+    $userId,
+    $search,
+    $filterCategoryId,
+    $uncategorisedOnly,
+    $selectedPerson !== '' ? $selectedPerson : null,
+    $selectedStatus !== '' ? $selectedStatus : null
+);
 $shownCount = count($documents);
 
 $warningDays = max(0, (int) config('expiry_warning_days', 30));
@@ -95,18 +106,18 @@ require BASE_PATH . '/includes/header.php';
 <section class="dv-card mb-4" aria-label="Search and filter documents">
   <div class="dv-card-body">
     <form method="get" action="<?= e(url('documents/index.php')) ?>" class="row g-3 align-items-end">
-      <div class="col-12 col-md-6 col-lg-5">
+      <div class="col-12 col-md-6 col-xl-3">
         <label class="form-label" for="doc-search">Search by document name</label>
         <div class="input-group">
           <span class="input-group-text dv-input-addon"><i class="bi bi-search" aria-hidden="true"></i></span>
           <input type="search" class="form-control" id="doc-search" name="q"
                  value="<?= e($search) ?>" maxlength="<?= Document::TITLE_MAX_LENGTH ?>"
-                 placeholder="e.g. Passport, Insurance, Lease...">
+                 placeholder="e.g. Passport, Lease...">
         </div>
       </div>
 
-      <div class="col-12 col-sm-7 col-md-4 col-lg-4">
-        <label class="form-label" for="doc-category">Filter by category</label>
+      <div class="col-12 col-sm-6 col-md-6 col-xl-3">
+        <label class="form-label" for="doc-category">Category</label>
         <select class="form-select" id="doc-category" name="category">
           <option value="">All categories</option>
           <option value="uncategorised"<?= $selectedCategory === 'uncategorised' ? ' selected' : '' ?>>Uncategorised</option>
@@ -118,7 +129,29 @@ require BASE_PATH . '/includes/header.php';
         </select>
       </div>
 
-      <div class="col-12 col-sm-5 col-md-2 col-lg-3 d-flex gap-2">
+      <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+        <label class="form-label" for="doc-person">Family member</label>
+        <select class="form-select" id="doc-person" name="person">
+          <option value="">All members</option>
+          <?php foreach ($personNames as $pName): ?>
+            <option value="<?= e($pName) ?>"<?= $selectedPerson === $pName ? ' selected' : '' ?>>
+              <?= e($pName) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+
+      <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+        <label class="form-label" for="doc-status">Status</label>
+        <select class="form-select" id="doc-status" name="status">
+          <option value="">All statuses</option>
+          <option value="valid"<?= $selectedStatus === 'valid' ? ' selected' : '' ?>>Valid</option>
+          <option value="expiring_soon"<?= $selectedStatus === 'expiring_soon' ? ' selected' : '' ?>>Expiring soon</option>
+          <option value="expired"<?= $selectedStatus === 'expired' ? ' selected' : '' ?>>Expired</option>
+        </select>
+      </div>
+
+      <div class="col-12 col-sm-6 col-md-4 col-xl-2 d-flex gap-2">
         <button type="submit" class="btn btn-primary flex-grow-1">
           <i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply
         </button>
@@ -223,6 +256,11 @@ require BASE_PATH . '/includes/header.php';
               </td>
               <td class="text-end text-nowrap">
                 <div class="dv-doc-actions">
+                  <a class="btn btn-sm btn-outline-primary"
+                     href="<?= e(url('documents/edit.php?id=' . $docId)) ?>"
+                     aria-label="Edit <?= e($doc['title']) ?>">
+                    <i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit
+                  </a>
                   <a class="btn btn-sm btn-outline-primary"
                      href="<?= e(url('documents/download.php?id=' . $docId)) ?>"
                      aria-label="Download <?= e($doc['title']) ?>">

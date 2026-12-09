@@ -185,7 +185,12 @@ require BASE_PATH . '/includes/header.php';
         ?>
       </span>
     </div>
-    <a class="btn btn-sm btn-outline-primary" href="<?= e(url('documents/index.php')) ?>">Review documents</a>
+    <?php
+    $reviewUrl = $expiredDocuments > 0
+        ? 'documents/index.php?status=expired'
+        : ($expiringSoonDocuments > 0 ? 'documents/index.php?status=expiring_soon' : 'documents/index.php');
+    ?>
+    <a class="btn btn-sm btn-outline-primary" href="<?= e(url($reviewUrl)) ?>">Review documents</a>
   </div>
 <?php endif; ?>
 
@@ -205,7 +210,7 @@ require BASE_PATH . '/includes/header.php';
     </div>
 
     <div class="col-12 col-sm-6 col-lg-4">
-      <a class="dv-card dv-stat-card" href="<?= e(url('documents/index.php')) ?>">
+      <a class="dv-card dv-stat-card" href="<?= e(url('documents/index.php?status=valid')) ?>">
         <div class="dv-stat-top">
           <span class="dv-stat-label">Valid documents</span>
           <span class="dv-stat-icon dv-stat-icon-ok"><i class="bi bi-check-circle-fill" aria-hidden="true"></i></span>
@@ -218,7 +223,7 @@ require BASE_PATH . '/includes/header.php';
     </div>
 
     <div class="col-12 col-sm-6 col-lg-4">
-      <a class="dv-card dv-stat-card" href="<?= e(url('documents/index.php')) ?>">
+      <a class="dv-card dv-stat-card" href="<?= e(url('documents/index.php?status=expiring_soon')) ?>">
         <div class="dv-stat-top">
           <span class="dv-stat-label">Expiring soon</span>
           <span class="dv-stat-icon dv-stat-icon-soon"><i class="bi bi-clock-fill" aria-hidden="true"></i></span>
@@ -231,7 +236,7 @@ require BASE_PATH . '/includes/header.php';
     </div>
 
     <div class="col-12 col-sm-6 col-lg-4">
-      <a class="dv-card dv-stat-card" href="<?= e(url('documents/index.php')) ?>">
+      <a class="dv-card dv-stat-card" href="<?= e(url('documents/index.php?status=expired')) ?>">
         <div class="dv-stat-top">
           <span class="dv-stat-label">Expired documents</span>
           <span class="dv-stat-icon dv-stat-icon-bad"><i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i></span>
