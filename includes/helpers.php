@@ -31,7 +31,7 @@ function url(string $path = ''): string
     return rtrim((string) config('base_url', ''), '/') . '/' . ltrim($path, '/');
 }
 
-function redirect(string $path): never
+function redirect(string $path): void
 {
     header('Location: ' . url($path));
     exit;
@@ -58,7 +58,7 @@ function pull_flashes(): array
 }
 
 /** Send a JSON answer and stop. Used by the api/ endpoints. */
-function json_response(array $payload, int $status = 200): never
+function json_response(array $payload, int $status = 200): void
 {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
