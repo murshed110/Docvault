@@ -1032,6 +1032,74 @@ a.dv-doc-title:hover {
   font-size: 0.95rem;
 }
 
+/* ---- Profile ---- */
+.dv-theme-options {
+  display: grid;
+  gap: 0.65rem;
+}
+.dv-theme-option {
+  display: block;
+  cursor: pointer;
+  margin: 0;
+}
+.dv-theme-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.dv-theme-option-body {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface-muted);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.dv-theme-option input:checked + .dv-theme-option-body {
+  border-color: var(--dv-focus);
+  background: var(--dv-surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dv-focus) 25%, transparent);
+}
+.dv-theme-option input:focus-visible + .dv-theme-option-body {
+  outline: 3px solid color-mix(in srgb, var(--dv-focus) 50%, transparent);
+  outline-offset: 2px;
+}
+.dv-theme-option-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface);
+  color: var(--bs-body-color);
+}
+.dv-theme-option-body strong,
+.dv-theme-option-body small { display: block; }
+.dv-theme-option-body strong { font-size: 0.88rem; color: var(--bs-body-color); }
+.dv-theme-option-body small { font-size: 0.78rem; color: var(--bs-secondary-color); }
+
+.dv-profile-meta {
+  display: grid;
+  gap: 0.85rem;
+}
+.dv-profile-meta dt {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--bs-secondary-color);
+  margin-bottom: 0.1rem;
+}
+.dv-profile-meta dd {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--bs-body-color);
+  word-break: break-word;
+}
+
 /* ---- Toasts ---- */
 #dvToastArea { z-index: 2100; }
 

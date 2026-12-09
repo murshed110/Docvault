@@ -126,6 +126,14 @@
 
   window.DocVault = { fetch: dvFetch, toast, csrfToken, setTheme };
 
+  /* ---------- Persist theme choice for signed-in accounts ---------- */
+  document.addEventListener('dv:theme', (event) => {
+    const endpoint = document.body.dataset.themeEndpoint;
+    const theme = event.detail && event.detail.theme;
+    if (!endpoint || (theme !== 'light' && theme !== 'dark')) { return; }
+    dvFetch(endpoint, { method: 'POST', body: { action: 'update_theme', theme } }).catch(() => {});
+  });
+
   /* ---------- Show messages queued by PHP (flash) ---------- */
   document.addEventListener('DOMContentLoaded', () => {
     let flashes = [];

@@ -11,24 +11,30 @@ $pageTitle  = $pageTitle ?? '';
 $layout     = $layout ?? 'public';
 $activeNav  = $activeNav ?? '';
 $currentUser = $_SESSION['user'] ?? null;
+$userTheme   = is_array($currentUser) && in_array($currentUser['theme_preference'] ?? '', ['light', 'dark'], true)
+    ? (string) $currentUser['theme_preference']
+    : null;
+$initialTheme = $userTheme ?? 'dark';
 $appName    = (string) config('name');
 $fullTitle  = $pageTitle !== '' ? $pageTitle . ' - ' . $appName : $appName;
 $cssVersion = (string) @filemtime(BASE_PATH . '/assets/css/app.css');
 $jsVersion  = (string) @filemtime(BASE_PATH . '/assets/js/app.js');
 ?>
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en" data-bs-theme="<?= e($initialTheme) ?>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="<?= e(Csrf::token()) ?>">
   <title><?= e($fullTitle) ?></title>
 
-  <!-- Apply the saved theme before the page paints; dark is the default. -->
+  <!-- Apply the saved theme before the page paints (account preference when signed in). -->
   <script>
     (function () {
       try {
-        var t = localStorage.getItem('dv-theme') || 'dark';
+        var accountTheme = <?= $userTheme !== null ? json_encode($userTheme) : 'null' ?>;
+        var t = accountTheme || localStorage.getItem('dv-theme') || 'dark';
+        if (accountTheme) { localStorage.setItem('dv-theme', accountTheme); }
         document.documentElement.setAttribute('data-bs-theme', t);
       } catch (e) {}
     })();
@@ -41,7 +47,7 @@ $jsVersion  = (string) @filemtime(BASE_PATH . '/assets/js/app.js');
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="<?= e(url('assets/css/app.css')) ?>?v=<?= e($cssVersion) ?>">
 </head>
-<body data-flashes="<?= e(json_encode(pull_flashes(), JSON_UNESCAPED_UNICODE)) ?>">
+<body data-flashes="<?= e(json_encode(pull_flashes(), JSON_UNESCAPED_UNICODE)) ?>"<?= $userTheme !== null ? ' data-theme-endpoint="' . e(url('profile.php')) . '"' : '' ?>>
 <a class="dv-skip-link" href="#main">Skip to main content</a>
 
 <?php if ($layout === 'app'): ?>
