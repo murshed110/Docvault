@@ -593,7 +593,7 @@ final class Document
         }
 
         if ($storedMime === self::DOCX_MIME) {
-            $docxCandidates = [self::DOCX_MIME, 'application/zip', 'application/x-zip-compressed'];
+            $docxCandidates = [self::DOCX_MIME, 'application/zip', 'application/x-zip-compressed', 'application/octet-stream'];
             if (!in_array($actualMime, $docxCandidates, true) || !self::isValidDocxArchive($fullPath)) {
                 return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => ''];
             }
@@ -615,23 +615,11 @@ final class Document
      */
     public static function extractDocxParagraphs(string $fullPath, int $maxXmlBytes = 2097152): ?array
     {
-        if (!class_exists('ZipArchive') || !class_exists('DOMDocument')) {
+        if (!class_exists('DOMDocument')) {
             return null;
         }
 
-        $zip = new ZipArchive();
-        if ($zip->open($fullPath) !== true) {
-            return null;
-        }
-
-        $stat = $zip->statName('word/document.xml');
-        if ($stat === false || (int) ($stat['size'] ?? 0) > $maxXmlBytes) {
-            $zip->close();
-            return null;
-        }
-
-        $xml = $zip->getFromName('word/document.xml');
-        $zip->close();
+        $xml = self::readDocxXml($fullPath, $maxXmlBytes);
         if (!is_string($xml) || trim($xml) === '') {
             return null;
         }
@@ -917,7 +905,7 @@ final class Document
         string $tmpName
     ): ?string {
         if ($ext === 'docx') {
-            $docxCandidates = [self::DOCX_MIME, 'application/zip', 'application/x-zip-compressed'];
+            $docxCandidates = [self::DOCX_MIME, 'application/zip', 'application/x-zip-compressed', 'application/octet-stream'];
             if (!in_array($detectedMime, $docxCandidates, true)) {
                 return null;
             }
@@ -958,21 +946,150 @@ final class Document
 
     /**
      * Verify a DOCX archive contains the required OOXML entries so arbitrary ZIPs are rejected.
+     * Uses ZipArchive when available and falls back to reading the ZIP Central Directory directly.
      */
     private static function isValidDocxArchive(string $path): bool
     {
-        if (!class_exists('ZipArchive')) {
-            return false;
-        }
-        $zip = new ZipArchive();
-        if ($zip->open($path) !== true) {
-            return false;
-        }
-        $hasTypes = $zip->locateName('[Content_Types].xml') !== false;
-        $hasDocument = $zip->locateName('word/document.xml') !== false;
-        $zip->close();
+        if (class_exists('ZipArchive')) {
+            $zip = new ZipArchive();
+            if ($zip->open($path) !== true) {
+                return false;
+            }
+            $hasTypes = $zip->locateName('[Content_Types].xml') !== false;
+            $hasDocument = $zip->locateName('word/document.xml') !== false;
+            $zip->close();
 
-        return $hasTypes && $hasDocument;
+            return $hasTypes && $hasDocument;
+        }
+
+        $entries = self::parseZipCentralDirectory($path);
+        return isset($entries['[Content_Types].xml'], $entries['word/document.xml']);
+    }
+
+    /**
+     * Read word/document.xml from a verified DOCX archive, supporting both ZipArchive and pure-PHP zlib fallback.
+     */
+    private static function readDocxXml(string $fullPath, int $maxXmlBytes): ?string
+    {
+        if (class_exists('ZipArchive')) {
+            $zip = new ZipArchive();
+            if ($zip->open($fullPath) !== true) {
+                return null;
+            }
+            $stat = $zip->statName('word/document.xml');
+            if ($stat === false || (int) ($stat['size'] ?? 0) > $maxXmlBytes) {
+                $zip->close();
+                return null;
+            }
+            $xml = $zip->getFromName('word/document.xml');
+            $zip->close();
+            return is_string($xml) ? $xml : null;
+        }
+
+        $entries = self::parseZipCentralDirectory($fullPath);
+        $entry = $entries['word/document.xml'] ?? null;
+        if ($entry === null || $entry['uncompressed_size'] > $maxXmlBytes) {
+            return null;
+        }
+
+        $data = @file_get_contents($fullPath);
+        if (!is_string($data)) {
+            return null;
+        }
+
+        $offset = $entry['local_offset'];
+        if ($offset + 30 > strlen($data) || substr($data, $offset, 4) !== "PK\x03\x04") {
+            return null;
+        }
+
+        $localHeader = unpack('vnameLen/vextraLen', substr($data, $offset + 26, 4));
+        if ($localHeader === false) {
+            return null;
+        }
+
+        $dataStart = $offset + 30 + (int) $localHeader['nameLen'] + (int) $localHeader['extraLen'];
+        $compSize = $entry['compressed_size'];
+        if ($dataStart + $compSize > strlen($data)) {
+            return null;
+        }
+
+        $raw = substr($data, $dataStart, $compSize);
+        if ($entry['method'] === 0) {
+            return $raw;
+        }
+        if ($entry['method'] === 8 && function_exists('gzinflate')) {
+            $inflated = @gzinflate($raw);
+            return is_string($inflated) ? $inflated : null;
+        }
+        return null;
+    }
+
+    /**
+     * Parse ZIP Central Directory headers safely in pure PHP (used when ext-zip is not enabled).
+     *
+     * @return array<string, array{method: int, compressed_size: int, uncompressed_size: int, local_offset: int}>
+     */
+    private static function parseZipCentralDirectory(string $path): array
+    {
+        $size = @filesize($path);
+        if ($size === false || $size < 22 || $size > self::maxUploadBytes()) {
+            return [];
+        }
+
+        $data = @file_get_contents($path);
+        if (!is_string($data) || strlen($data) < 22 || substr($data, 0, 4) !== "PK\x03\x04") {
+            return [];
+        }
+
+        $len = strlen($data);
+        $searchStart = max(0, $len - 65557);
+        $eocdPos = strrpos($data, "PK\x05\x06", $searchStart);
+        if ($eocdPos === false || $eocdPos + 22 > $len) {
+            return [];
+        }
+
+        $eocd = unpack('ventries/VcdSize/VcdOffset', substr($data, $eocdPos + 10, 10));
+        if ($eocd === false) {
+            return [];
+        }
+
+        $cdOffset = (int) $eocd['cdOffset'];
+        $cdSize = (int) $eocd['cdSize'];
+        $entryCount = (int) $eocd['entries'];
+        if ($cdOffset < 0 || $cdSize < 0 || $cdOffset + $cdSize > $eocdPos) {
+            return [];
+        }
+
+        $entries = [];
+        $pos = $cdOffset;
+        for ($i = 0; $i < $entryCount && $pos + 46 <= $cdOffset + $cdSize; $i++) {
+            if (substr($data, $pos, 4) !== "PK\x01\x02") {
+                return [];
+            }
+            $hdr = unpack(
+                'vmethod/x8/VcompSize/VuncompSize/vnameLen/vextraLen/vcommentLen/x8/VlocalOffset',
+                substr($data, $pos + 10, 36)
+            );
+            if ($hdr === false) {
+                return [];
+            }
+            $nameLen = (int) $hdr['nameLen'];
+            $extraLen = (int) $hdr['extraLen'];
+            $commentLen = (int) $hdr['commentLen'];
+            if ($pos + 46 + $nameLen + $extraLen + $commentLen > $cdOffset + $cdSize) {
+                return [];
+            }
+            $name = substr($data, $pos + 46, $nameLen);
+            $entries[$name] = [
+                'method'            => (int) $hdr['method'],
+                'compressed_size'   => (int) $hdr['compSize'],
+                'uncompressed_size' => (int) $hdr['uncompSize'],
+                'local_offset'      => (int) $hdr['localOffset'],
+            ];
+            $pos += 46 + $nameLen + $extraLen + $commentLen;
+        }
+
+        return $entries;
     }
 
     private static function cleanSingleLine(string $raw): ?string
