@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** My documents: list, search, filter by category, download, and delete user-owned documents. */
+/** My documents: list, search, filter, sort, paginate, preview, edit, download, and delete user-owned documents. */
 require_once dirname(__DIR__) . '/includes/bootstrap.php';
 require_once BASE_PATH . '/includes/auth.php';
 
@@ -41,15 +41,80 @@ function dv_docs_expiry_badge(?string $expiryDate, string $today, string $warnin
     return ['class' => 'dv-badge-valid', 'icon' => 'bi-check-circle-fill', 'label' => 'Valid'];
 }
 
+/**
+ * Build a documents/index.php URL preserving active query parameters with optional overrides.
+ *
+ * @param array<string, string|int|null> $baseParams
+ * @param array<string, string|int|null> $overrides
+ */
+function dv_docs_query_url(array $baseParams, array $overrides = []): string
+{
+    $merged = array_merge($baseParams, $overrides);
+    $clean = [];
+    foreach ($merged as $key => $val) {
+        if ($val === null || $val === '') {
+            continue;
+        }
+        if ($key === 'page' && (int) $val <= 1) {
+            continue;
+        }
+        if ($key === 'sort' && $val === Document::DEFAULT_SORT) {
+            continue;
+        }
+        if ($key === 'per_page' && (int) $val === Document::DEFAULT_PAGE_SIZE) {
+            continue;
+        }
+        $clean[$key] = (string) $val;
+    }
+    $qs = http_build_query($clean);
+    return url('documents/index.php' . ($qs !== '' ? '?' . $qs : ''));
+}
+
+/**
+ * Compute windowed page numbers with null representing an ellipsis gap.
+ *
+ * @return array<int, int|null>
+ */
+function dv_docs_page_window(int $current, int $total): array
+{
+    if ($total <= 7) {
+        return range(1, $total);
+    }
+
+    $pages = [1];
+    $start = max(2, $current - 1);
+    $end = min($total - 1, $current + 1);
+
+    if ($start > 2) {
+        $pages[] = null;
+    }
+    for ($p = $start; $p <= $end; $p++) {
+        $pages[] = $p;
+    }
+    if ($end < $total - 1) {
+        $pages[] = null;
+    }
+    $pages[] = $total;
+
+    return $pages;
+}
+
 $categories = Category::allForUser($userId);
-$categoryIds = array_column($categories, 'id');
+$categoryMap = [];
+foreach ($categories as $cat) {
+    $categoryMap[$cat['id']] = $cat['name'];
+}
 $personNames = Document::personNamesForUser($userId);
+$sortOptions = Document::sortOptions();
 
 $search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
 $rawCategory = is_string($_GET['category'] ?? null) ? trim($_GET['category']) : '';
 $selectedPerson = is_string($_GET['person'] ?? null) ? trim($_GET['person']) : '';
 $rawStatus = is_string($_GET['status'] ?? null) ? strtolower(trim($_GET['status'])) : '';
 $selectedStatus = in_array($rawStatus, ['valid', 'expiring_soon', 'expired'], true) ? $rawStatus : '';
+$selectedSort = Document::normalizeSort(is_string($_GET['sort'] ?? null) ? $_GET['sort'] : null);
+$selectedPerPage = Document::normalizePageSize($_GET['per_page'] ?? null);
+$requestedPage = Document::normalizePage($_GET['page'] ?? null);
 
 $selectedCategory = '';
 $filterCategoryId = null;
@@ -60,23 +125,64 @@ if ($rawCategory === 'uncategorised') {
     $uncategorisedOnly = true;
 } elseif ($rawCategory !== '') {
     $parsedCat = filter_var($rawCategory, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    if ($parsedCat !== false && in_array($parsedCat, $categoryIds, true)) {
+    if ($parsedCat !== false && isset($categoryMap[$parsedCat])) {
         $selectedCategory = (string) $parsedCat;
         $filterCategoryId = $parsedCat;
     }
 }
 
 $hasFilters = $search !== '' || $selectedCategory !== '' || $selectedPerson !== '' || $selectedStatus !== '';
+$hasToolbarOverrides = $hasFilters || $selectedSort !== Document::DEFAULT_SORT || $selectedPerPage !== Document::DEFAULT_PAGE_SIZE;
+
 $totalDocumentCount = Document::countForUser($userId);
-$documents = Document::listForUser(
+$pagination = Document::paginateForUser(
     $userId,
     $search,
     $filterCategoryId,
     $uncategorisedOnly,
     $selectedPerson !== '' ? $selectedPerson : null,
-    $selectedStatus !== '' ? $selectedStatus : null
+    $selectedStatus !== '' ? $selectedStatus : null,
+    $selectedSort,
+    $requestedPage,
+    $selectedPerPage
 );
-$shownCount = count($documents);
+
+$documents = $pagination['items'];
+$matchingCount = $pagination['total'];
+$currentPage = $pagination['page'];
+$totalPages = $pagination['total_pages'];
+$rangeFrom = $pagination['from'];
+$rangeTo = $pagination['to'];
+
+$baseQueryParams = [
+    'q'        => $search,
+    'category' => $selectedCategory,
+    'person'   => $selectedPerson,
+    'status'   => $selectedStatus,
+    'sort'     => $selectedSort,
+    'per_page' => $selectedPerPage,
+];
+
+$statusLabels = [
+    'valid'         => 'Valid',
+    'expiring_soon' => 'Expiring soon',
+    'expired'       => 'Expired',
+];
+
+$activeChips = [];
+if ($search !== '') {
+    $activeChips[] = ['label' => 'Search: "' . $search . '"', 'remove_url' => dv_docs_query_url($baseQueryParams, ['q' => null, 'page' => 1])];
+}
+if ($selectedCategory !== '') {
+    $catLabel = $selectedCategory === 'uncategorised' ? 'Uncategorised' : ($categoryMap[(int) $selectedCategory] ?? 'Category');
+    $activeChips[] = ['label' => 'Category: ' . $catLabel, 'remove_url' => dv_docs_query_url($baseQueryParams, ['category' => null, 'page' => 1])];
+}
+if ($selectedPerson !== '') {
+    $activeChips[] = ['label' => 'Member: ' . $selectedPerson, 'remove_url' => dv_docs_query_url($baseQueryParams, ['person' => null, 'page' => 1])];
+}
+if ($selectedStatus !== '') {
+    $activeChips[] = ['label' => 'Status: ' . ($statusLabels[$selectedStatus] ?? $selectedStatus), 'remove_url' => dv_docs_query_url($baseQueryParams, ['status' => null, 'page' => 1])];
+}
 
 $warningDays = max(0, (int) config('expiry_warning_days', 30));
 $todayDate = new DateTimeImmutable('today');
@@ -91,7 +197,7 @@ require BASE_PATH . '/includes/header.php';
 <div class="dv-page-header">
   <div>
     <h1 class="dv-page-title">My documents</h1>
-    <p class="dv-page-subtitle">Search, filter, download, and manage the files stored privately in your vault.</p>
+    <p class="dv-page-subtitle">Search, filter, sort, preview, and manage the files stored privately in your vault.</p>
   </div>
   <div class="dv-page-actions">
     <a class="btn btn-primary" href="<?= e(url('documents/add.php')) ?>">
@@ -103,16 +209,16 @@ require BASE_PATH . '/includes/header.php';
   </div>
 </div>
 
-<section class="dv-card mb-4" aria-label="Search and filter documents">
+<section class="dv-card mb-4" aria-label="Search, filter, and sort documents">
   <div class="dv-card-body">
     <form method="get" action="<?= e(url('documents/index.php')) ?>" class="row g-3 align-items-end">
-      <div class="col-12 col-md-6 col-xl-3">
-        <label class="form-label" for="doc-search">Search by document name</label>
+      <div class="col-12 col-md-6 col-xl-4">
+        <label class="form-label" for="doc-search">Search title or family member</label>
         <div class="input-group">
           <span class="input-group-text dv-input-addon"><i class="bi bi-search" aria-hidden="true"></i></span>
           <input type="search" class="form-control" id="doc-search" name="q"
                  value="<?= e($search) ?>" maxlength="<?= Document::TITLE_MAX_LENGTH ?>"
-                 placeholder="e.g. Passport, Lease...">
+                 placeholder="e.g. Passport, Insurance, Spouse...">
         </div>
       </div>
 
@@ -141,7 +247,7 @@ require BASE_PATH . '/includes/header.php';
         </select>
       </div>
 
-      <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+      <div class="col-12 col-sm-6 col-md-4 col-xl-3">
         <label class="form-label" for="doc-status">Status</label>
         <select class="form-select" id="doc-status" name="status">
           <option value="">All statuses</option>
@@ -151,15 +257,52 @@ require BASE_PATH . '/includes/header.php';
         </select>
       </div>
 
-      <div class="col-12 col-sm-6 col-md-4 col-xl-2 d-flex gap-2">
-        <button type="submit" class="btn btn-primary flex-grow-1">
-          <i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply
+      <div class="col-12 col-sm-6 col-md-4 col-xl-4">
+        <label class="form-label" for="doc-sort">Sort by</label>
+        <select class="form-select" id="doc-sort" name="sort">
+          <?php foreach ($sortOptions as $sortKey => $sortLabel): ?>
+            <option value="<?= e($sortKey) ?>"<?= $selectedSort === $sortKey ? ' selected' : '' ?>>
+              <?= e($sortLabel) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+
+      <div class="col-12 col-sm-6 col-md-4 col-xl-3">
+        <label class="form-label" for="doc-per-page">Per page</label>
+        <select class="form-select" id="doc-per-page" name="per_page">
+          <?php foreach (Document::ALLOWED_PAGE_SIZES as $sizeOption): ?>
+            <option value="<?= $sizeOption ?>"<?= $selectedPerPage === $sizeOption ? ' selected' : '' ?>>
+              <?= e((string) $sizeOption) ?> documents
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+
+      <div class="col-12 col-md-8 col-xl-5 d-flex flex-wrap gap-2 justify-content-md-end">
+        <button type="submit" class="btn btn-primary">
+          <i class="bi bi-funnel me-1" aria-hidden="true"></i>Apply filters
         </button>
-        <?php if ($hasFilters): ?>
-          <a class="btn btn-outline-primary" href="<?= e(url('documents/index.php')) ?>">Reset</a>
+        <?php if ($hasToolbarOverrides): ?>
+          <a class="btn btn-outline-primary" href="<?= e(url('documents/index.php')) ?>">
+            <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Clear filters
+          </a>
         <?php endif; ?>
       </div>
     </form>
+
+    <?php if ($activeChips !== []): ?>
+      <div class="dv-active-filters mt-3 pt-3" aria-label="Active filters">
+        <span class="dv-doc-meta">Active:</span>
+        <?php foreach ($activeChips as $chip): ?>
+          <a class="dv-filter-chip" href="<?= e($chip['remove_url']) ?>" title="Remove filter">
+            <span><?= e($chip['label']) ?></span>
+            <i class="bi bi-x" aria-hidden="true"></i>
+          </a>
+        <?php endforeach; ?>
+        <a class="dv-card-header-link ms-1" href="<?= e(url('documents/index.php')) ?>">Clear all</a>
+      </div>
+    <?php endif; ?>
   </div>
 </section>
 
@@ -167,11 +310,11 @@ require BASE_PATH . '/includes/header.php';
   <div class="dv-card-header dv-card-header-row">
     <h2 class="h6 m-0" id="documents-list-heading">Vault documents</h2>
     <span class="dv-doc-meta">
-      <?php if ($hasFilters): ?>
-        Showing <?= e((string) $shownCount) ?> of <?= e((string) $totalDocumentCount) ?>
-        <?= $totalDocumentCount === 1 ? 'document' : 'documents' ?>
+      <?php if ($matchingCount > 0): ?>
+        Showing <?= e((string) $rangeFrom) ?>&ndash;<?= e((string) $rangeTo) ?> of <?= e((string) $matchingCount) ?>
+        <?= $matchingCount === 1 ? 'document' : 'documents' ?>
       <?php else: ?>
-        <?= e((string) $totalDocumentCount) ?> <?= $totalDocumentCount === 1 ? 'document' : 'documents' ?>
+        0 documents
       <?php endif; ?>
     </span>
   </div>
@@ -194,7 +337,7 @@ require BASE_PATH . '/includes/header.php';
     <div class="dv-empty">
       <i class="bi bi-search" aria-hidden="true"></i>
       <p class="fw-semibold mb-1 text-body">No matching documents found</p>
-      <p class="mb-3">Try a different document name or clear your active category filter.</p>
+      <p class="mb-3">Try adjusting your search query or clearing one of your active filters.</p>
       <a class="btn btn-outline-primary btn-sm" href="<?= e(url('documents/index.php')) ?>">
         <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Clear filters
       </a>
@@ -289,6 +432,53 @@ require BASE_PATH . '/includes/header.php';
         </tbody>
       </table>
     </div>
+
+    <?php if ($totalPages > 1): ?>
+      <nav class="dv-pagination-bar" aria-label="Document pages">
+        <span class="dv-doc-meta">
+          Page <?= e((string) $currentPage) ?> of <?= e((string) $totalPages) ?>
+        </span>
+        <ul class="dv-pagination">
+          <li>
+            <?php if ($currentPage > 1): ?>
+              <a class="dv-page-link" href="<?= e(dv_docs_query_url($baseQueryParams, ['page' => $currentPage - 1])) ?>" aria-label="Previous page">
+                <i class="bi bi-chevron-left" aria-hidden="true"></i><span>Previous</span>
+              </a>
+            <?php else: ?>
+              <span class="dv-page-link is-disabled" aria-disabled="true">
+                <i class="bi bi-chevron-left" aria-hidden="true"></i><span>Previous</span>
+              </span>
+            <?php endif; ?>
+          </li>
+
+          <?php foreach (dv_docs_page_window($currentPage, $totalPages) as $pageNum): ?>
+            <li>
+              <?php if ($pageNum === null): ?>
+                <span class="dv-page-ellipsis" aria-hidden="true">&hellip;</span>
+              <?php elseif ($pageNum === $currentPage): ?>
+                <span class="dv-page-link is-active" aria-current="page"><?= e((string) $pageNum) ?></span>
+              <?php else: ?>
+                <a class="dv-page-link" href="<?= e(dv_docs_query_url($baseQueryParams, ['page' => $pageNum])) ?>">
+                  <?= e((string) $pageNum) ?>
+                </a>
+              <?php endif; ?>
+            </li>
+          <?php endforeach; ?>
+
+          <li>
+            <?php if ($currentPage < $totalPages): ?>
+              <a class="dv-page-link" href="<?= e(dv_docs_query_url($baseQueryParams, ['page' => $currentPage + 1])) ?>" aria-label="Next page">
+                <span>Next</span><i class="bi bi-chevron-right" aria-hidden="true"></i>
+              </a>
+            <?php else: ?>
+              <span class="dv-page-link is-disabled" aria-disabled="true">
+                <span>Next</span><i class="bi bi-chevron-right" aria-hidden="true"></i>
+              </span>
+            <?php endif; ?>
+          </li>
+        </ul>
+      </nav>
+    <?php endif; ?>
   <?php endif; ?>
 </section>
 

@@ -11,10 +11,63 @@ declare(strict_types=1);
  */
 final class Document
 {
-    public const TITLE_MAX_LENGTH  = 150;
-    public const PERSON_MAX_LENGTH = 100;
-    public const NOTES_MAX_LENGTH  = 2000;
-    public const DOCX_MIME         = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    public const TITLE_MAX_LENGTH   = 150;
+    public const PERSON_MAX_LENGTH  = 100;
+    public const NOTES_MAX_LENGTH   = 2000;
+    public const DOCX_MIME          = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    public const ALLOWED_PAGE_SIZES = [10, 20, 50];
+    public const DEFAULT_PAGE_SIZE  = 10;
+    public const DEFAULT_SORT       = 'uploaded_desc';
+
+    /**
+     * Strict server-side sort whitelist with deterministic secondary ordering
+     * and NULL-last handling for expiry dates and categories.
+     *
+     * @var array<string, array{label: string, order_by: string}>
+     */
+    private const SORT_WHITELIST = [
+        'uploaded_desc' => ['label' => 'Upload date: Newest',   'order_by' => 'd.created_at DESC, d.id DESC'],
+        'uploaded_asc'  => ['label' => 'Upload date: Oldest',   'order_by' => 'd.created_at ASC, d.id ASC'],
+        'title_asc'     => ['label' => 'Title: A–Z',            'order_by' => 'd.title ASC, d.id ASC'],
+        'title_desc'    => ['label' => 'Title: Z–A',            'order_by' => 'd.title DESC, d.id DESC'],
+        'expiry_asc'    => ['label' => 'Expiry date: Earliest', 'order_by' => 'CASE WHEN d.expiry_date IS NULL THEN 1 ELSE 0 END ASC, d.expiry_date ASC, d.id ASC'],
+        'expiry_desc'   => ['label' => 'Expiry date: Latest',   'order_by' => 'CASE WHEN d.expiry_date IS NULL THEN 1 ELSE 0 END ASC, d.expiry_date DESC, d.id DESC'],
+        'category_asc'  => ['label' => 'Category: A–Z',         'order_by' => 'CASE WHEN c.name IS NULL THEN 1 ELSE 0 END ASC, c.name ASC, d.title ASC, d.id ASC'],
+        'category_desc' => ['label' => 'Category: Z–A',         'order_by' => 'CASE WHEN c.name IS NULL THEN 1 ELSE 0 END ASC, c.name DESC, d.title ASC, d.id DESC'],
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    public static function sortOptions(): array
+    {
+        $options = [];
+        foreach (self::SORT_WHITELIST as $key => $meta) {
+            $options[$key] = $meta['label'];
+        }
+        return $options;
+    }
+
+    public static function normalizeSort(?string $raw): string
+    {
+        $key = $raw !== null ? strtolower(trim($raw)) : '';
+        return isset(self::SORT_WHITELIST[$key]) ? $key : self::DEFAULT_SORT;
+    }
+
+    public static function normalizePageSize(mixed $raw): int
+    {
+        $parsed = filter_var($raw, FILTER_VALIDATE_INT);
+        if ($parsed !== false && in_array($parsed, self::ALLOWED_PAGE_SIZES, true)) {
+            return $parsed;
+        }
+        return self::DEFAULT_PAGE_SIZE;
+    }
+
+    public static function normalizePage(mixed $raw): int
+    {
+        $parsed = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $parsed !== false ? $parsed : 1;
+    }
 
     private function __construct()
     {
@@ -141,7 +194,7 @@ final class Document
 
     /**
      * List documents belonging only to the authenticated user, with optional
-     * title search, category filtering, family member filtering, and expiry status filtering.
+     * title/person search, category filtering, family member filtering, expiry status filtering, and sorting.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -151,34 +204,146 @@ final class Document
         ?int $categoryId = null,
         bool $uncategorisedOnly = false,
         ?string $personName = null,
-        ?string $status = null
+        ?string $status = null,
+        string $sort = self::DEFAULT_SORT
     ): array {
+        $filter = self::buildFilterClause($userId, $search, $categoryId, $uncategorisedOnly, $personName, $status);
+        $safeSort = self::normalizeSort($sort);
+        $orderBy = self::SORT_WHITELIST[$safeSort]['order_by'];
+
         $sql = 'SELECT d.id, d.category_id, d.title, d.person_name, d.original_filename,
                        d.stored_filename, d.file_type, d.file_size, d.notes, d.expiry_date,
                        d.created_at, d.updated_at, c.name AS category_name
                 FROM documents d
                 LEFT JOIN categories c ON c.id = d.category_id AND c.user_id = d.user_id
-                WHERE d.user_id = :user_id';
+                WHERE ' . $filter['where'] . '
+                ORDER BY ' . $orderBy;
+
+        $stmt = Database::connection()->prepare($sql);
+        self::bindFilterParams($stmt, $filter['params']);
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Server-side paginated, sorted, and filtered document listing for the authenticated user.
+     * Uses a separate COUNT query and LIMIT/OFFSET without loading full result sets into memory.
+     *
+     * @return array{items: array<int, array<string, mixed>>, total: int, page: int, per_page: int, total_pages: int, from: int, to: int, sort: string}
+     */
+    public static function paginateForUser(
+        int $userId,
+        string $search = '',
+        ?int $categoryId = null,
+        bool $uncategorisedOnly = false,
+        ?string $personName = null,
+        ?string $status = null,
+        string $sort = self::DEFAULT_SORT,
+        int $page = 1,
+        int $perPage = self::DEFAULT_PAGE_SIZE
+    ): array {
+        $safeSort = self::normalizeSort($sort);
+        $safePerPage = self::normalizePageSize($perPage);
+        $requestedPage = self::normalizePage($page);
+
+        $filter = self::buildFilterClause($userId, $search, $categoryId, $uncategorisedOnly, $personName, $status);
+        $pdo = Database::connection();
+
+        $countStmt = $pdo->prepare('SELECT COUNT(*) FROM documents d WHERE ' . $filter['where']);
+        self::bindFilterParams($countStmt, $filter['params']);
+        $countStmt->execute();
+        $total = (int) $countStmt->fetchColumn();
+
+        $totalPages = $total > 0 ? (int) ceil($total / $safePerPage) : 1;
+        $safePage = min($requestedPage, $totalPages);
+        $offset = ($safePage - 1) * $safePerPage;
+
+        if ($total === 0) {
+            return [
+                'items'       => [],
+                'total'       => 0,
+                'page'        => 1,
+                'per_page'    => $safePerPage,
+                'total_pages' => 1,
+                'from'        => 0,
+                'to'          => 0,
+                'sort'        => $safeSort,
+            ];
+        }
+
+        $orderBy = self::SORT_WHITELIST[$safeSort]['order_by'];
+        $sql = 'SELECT d.id, d.category_id, d.title, d.person_name, d.original_filename,
+                       d.stored_filename, d.file_type, d.file_size, d.notes, d.expiry_date,
+                       d.created_at, d.updated_at, c.name AS category_name
+                FROM documents d
+                LEFT JOIN categories c ON c.id = d.category_id AND c.user_id = d.user_id
+                WHERE ' . $filter['where'] . '
+                ORDER BY ' . $orderBy . '
+                LIMIT :limit OFFSET :offset';
+
+        $stmt = $pdo->prepare($sql);
+        self::bindFilterParams($stmt, $filter['params']);
+        $stmt->bindValue(':limit', $safePerPage, PDO::PARAM_INT);
+        $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $stmt->execute();
+        $items = $stmt->fetchAll();
+
+        $from = $offset + 1;
+        $to = $offset + count($items);
+
+        return [
+            'items'       => $items,
+            'total'       => $total,
+            'page'        => $safePage,
+            'per_page'    => $safePerPage,
+            'total_pages' => $totalPages,
+            'from'        => $from,
+            'to'          => $to,
+            'sort'        => $safeSort,
+        ];
+    }
+
+    /**
+     * Build parameterized WHERE clause shared by count, list, and paginate queries.
+     *
+     * @return array{where: string, params: array<string, array{value: mixed, type: int}>}
+     */
+    private static function buildFilterClause(
+        int $userId,
+        string $search,
+        ?int $categoryId,
+        bool $uncategorisedOnly,
+        ?string $personName,
+        ?string $status
+    ): array {
+        $conditions = ['d.user_id = :user_id'];
+        $params = [
+            ':user_id' => ['value' => $userId, 'type' => PDO::PARAM_INT],
+        ];
 
         $search = trim($search);
         if ($search !== '') {
-            $sql .= " AND d.title LIKE :search ESCAPE '\\\\'";
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $like = '%' . $escaped . '%';
+            $conditions[] = "(d.title LIKE :search_title ESCAPE '\\\\' OR d.person_name LIKE :search_person ESCAPE '\\\\')";
+            $params[':search_title'] = ['value' => $like, 'type' => PDO::PARAM_STR];
+            $params[':search_person'] = ['value' => $like, 'type' => PDO::PARAM_STR];
         }
 
         if ($uncategorisedOnly) {
-            $sql .= ' AND d.category_id IS NULL';
+            $conditions[] = 'd.category_id IS NULL';
         } elseif ($categoryId !== null) {
-            $sql .= ' AND d.category_id = :category_id';
+            $conditions[] = 'd.category_id = :category_id';
+            $params[':category_id'] = ['value' => $categoryId, 'type' => PDO::PARAM_INT];
         }
 
         $personName = $personName !== null ? trim($personName) : '';
         if ($personName !== '') {
-            $sql .= ' AND d.person_name = :person_name';
+            $conditions[] = 'd.person_name = :person_name';
+            $params[':person_name'] = ['value' => $personName, 'type' => PDO::PARAM_STR];
         }
 
         $normalizedStatus = $status !== null ? strtolower(trim($status)) : '';
-        $today = '';
-        $warningEnd = '';
         if (in_array($normalizedStatus, ['valid', 'expiring_soon', 'expired'], true)) {
             $warningDays = max(0, (int) config('expiry_warning_days', 30));
             $todayDate = new DateTimeImmutable('today');
@@ -186,43 +351,32 @@ final class Document
             $warningEnd = $todayDate->modify('+' . $warningDays . ' days')->format('Y-m-d');
 
             if ($normalizedStatus === 'valid') {
-                $sql .= ' AND (d.expiry_date IS NULL OR d.expiry_date > :warn_end)';
+                $conditions[] = '(d.expiry_date IS NULL OR d.expiry_date > :warn_end)';
+                $params[':warn_end'] = ['value' => $warningEnd, 'type' => PDO::PARAM_STR];
             } elseif ($normalizedStatus === 'expiring_soon') {
-                $sql .= ' AND d.expiry_date IS NOT NULL AND d.expiry_date >= :today AND d.expiry_date <= :warn_end';
+                $conditions[] = 'd.expiry_date IS NOT NULL AND d.expiry_date >= :today AND d.expiry_date <= :warn_end';
+                $params[':today'] = ['value' => $today, 'type' => PDO::PARAM_STR];
+                $params[':warn_end'] = ['value' => $warningEnd, 'type' => PDO::PARAM_STR];
             } elseif ($normalizedStatus === 'expired') {
-                $sql .= ' AND d.expiry_date IS NOT NULL AND d.expiry_date < :today';
+                $conditions[] = 'd.expiry_date IS NOT NULL AND d.expiry_date < :today';
+                $params[':today'] = ['value' => $today, 'type' => PDO::PARAM_STR];
             }
         }
 
-        $sql .= ' ORDER BY d.created_at DESC, d.id DESC';
+        return [
+            'where'  => implode(' AND ', $conditions),
+            'params' => $params,
+        ];
+    }
 
-        $stmt = Database::connection()->prepare($sql);
-        $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
-
-        if ($search !== '') {
-            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
-            $stmt->bindValue(':search', '%' . $escaped . '%');
+    /**
+     * @param array<string, array{value: mixed, type: int}> $params
+     */
+    private static function bindFilterParams(PDOStatement $stmt, array $params): void
+    {
+        foreach ($params as $name => $spec) {
+            $stmt->bindValue($name, $spec['value'], $spec['type']);
         }
-
-        if (!$uncategorisedOnly && $categoryId !== null) {
-            $stmt->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
-        }
-
-        if ($personName !== '') {
-            $stmt->bindValue(':person_name', $personName);
-        }
-
-        if ($normalizedStatus === 'valid') {
-            $stmt->bindValue(':warn_end', $warningEnd);
-        } elseif ($normalizedStatus === 'expiring_soon') {
-            $stmt->bindValue(':today', $today);
-            $stmt->bindValue(':warn_end', $warningEnd);
-        } elseif ($normalizedStatus === 'expired') {
-            $stmt->bindValue(':today', $today);
-        }
-
-        $stmt->execute();
-        return $stmt->fetchAll();
     }
 
     public static function countForUser(int $userId): int

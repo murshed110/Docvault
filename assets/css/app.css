@@ -1321,6 +1321,84 @@ a.dv-doc-title:hover {
   .dv-notif-actions form .btn { width: 100%; }
 }
 
+/* ---- Active filter chips & pagination ---- */
+.dv-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+.dv-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface-muted);
+  color: var(--bs-body-color);
+  font-size: 0.78rem;
+  text-decoration: none;
+}
+.dv-filter-chip:hover {
+  border-color: var(--dv-focus);
+  color: var(--bs-body-color);
+}
+.dv-pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1.15rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+.dv-pagination {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.dv-page-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface);
+  color: var(--bs-body-color);
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+a.dv-page-link:hover {
+  border-color: var(--dv-focus);
+  background: var(--dv-surface-muted);
+  color: var(--bs-body-color);
+}
+.dv-page-link.is-active {
+  background: var(--dv-blue);
+  border-color: var(--dv-accent-border);
+  color: #fff;
+}
+.dv-page-link.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.dv-page-ellipsis {
+  padding: 0 0.3rem;
+  color: var(--bs-secondary-color);
+}
+
 /* ---- Toasts ---- */
 #dvToastArea { z-index: 2100; }
 
