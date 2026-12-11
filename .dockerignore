@@ -1,0 +1,46 @@
+# Git & VCS metadata
+.git
+.gitignore
+
+# Local secrets & configuration (production uses Vercel Environment Variables)
+config/app.php
+config/database.php
+config/*.example.php
+.env
+.env.*
+
+# Private uploads, storage, and backups (never bake into container image)
+storage/
+uploads/
+docvault_storage/
+*.zip
+*.bak
+*.log
+
+# Apache-only rules (replaced by Caddyfile in container)
+.htaccess
+
+# Documentation, diagnostics, CLI scripts, SQL dumps, and tests
+AGENTS.md
+README.md
+DEPLOYMENT.md
+setup_check.php
+sql/
+scripts/
+tests/
+export/
+docvault-phase2/
+
+# Editor & OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Container metadata not needed inside /app
+# Note: Caddyfile is intentionally NOT ignored here so `COPY Caddyfile /etc/frankenphp/Caddyfile` works;
+# Dockerfile removes /app/Caddyfile after `COPY . /app`.
+Dockerfile
+Dockerfile.*
+.dockerignore
+vercel.json

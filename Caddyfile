@@ -1,0 +1,33 @@
+{
+	# Serverless container: Vercel edge terminates TLS and proxies HTTP to :$PORT
+	admin off
+	auto_https off
+	frankenphp
+}
+
+:{$PORT:80} {
+	root * /app
+
+	# Remove server fingerprint headers
+	header -Server
+	header -X-Powered-By
+
+	# Block direct HTTP access to internal PHP directories, dotfiles, and sensitive files
+	@blocked {
+		path /classes /classes/* /config /config/* /includes /includes/* /scripts /scripts/* /sql /sql/* /tests /tests/* /export /export/* /storage /storage/* /uploads /uploads/* /docvault_storage /docvault_storage/* /.* /*/.* *.sql *.md *.bak *.log *.ini *.sh *.env *.zip /Dockerfile /Dockerfile.* /Caddyfile /vercel.json /setup_check.php
+	}
+	respond @blocked 404
+
+	# Never execute PHP files under static assets
+	@assetsPhp path /assets/*.php
+	respond @assetsPhp 404
+
+	# Compress responses and cache static assets
+	encode zstd br gzip
+
+	@static path /assets/*
+	header @static Cache-Control "public, max-age=86400"
+
+	# Execute PHP and serve static files (directory listing disabled by default)
+	php_server
+}
