@@ -346,42 +346,34 @@ final class Auth
         }
 
         $pdo = Database::connection();
-        $hasGoogleIdCol = self::hasGoogleIdColumn($pdo);
         $created = false;
         $linked = false;
 
         try {
             $pdo->beginTransaction();
 
-            $user = false;
+            $stmt = $pdo->prepare(
+                'SELECT id, name, email, role, theme_preference, google_id
+                 FROM users
+                 WHERE google_id = :google_id
+                 LIMIT 1
+                 FOR UPDATE'
+            );
+            $stmt->execute(['google_id' => $googleId]);
+            $user = $stmt->fetch();
 
-            if ($hasGoogleIdCol) {
+            if ($user === false) {
                 $stmt = $pdo->prepare(
                     'SELECT id, name, email, role, theme_preference, google_id
                      FROM users
-                     WHERE google_id = :google_id
-                     LIMIT 1
-                     FOR UPDATE'
-                );
-                $stmt->execute(['google_id' => $googleId]);
-                $user = $stmt->fetch();
-            }
-
-            if ($user === false) {
-                $cols = $hasGoogleIdCol
-                    ? 'id, name, email, role, theme_preference, google_id'
-                    : 'id, name, email, role, theme_preference';
-                $stmt = $pdo->prepare(
-                    "SELECT {$cols}
-                     FROM users
                      WHERE email = :email
                      LIMIT 1
-                     FOR UPDATE"
+                     FOR UPDATE'
                 );
                 $stmt->execute(['email' => $email]);
                 $user = $stmt->fetch();
 
-                if ($user !== false && $hasGoogleIdCol) {
+                if ($user !== false) {
                     $existingGoogleId = isset($user['google_id']) && is_string($user['google_id'])
                         ? trim($user['google_id'])
                         : '';
@@ -412,28 +404,16 @@ final class Auth
 
             if ($user === false) {
                 $randomPasswordHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
-                if ($hasGoogleIdCol) {
-                    $insertStmt = $pdo->prepare(
-                        'INSERT INTO users (name, email, google_id, password)
-                         VALUES (:name, :email, :google_id, :password)'
-                    );
-                    $insertStmt->execute([
-                        'name'      => $name,
-                        'email'     => $email,
-                        'google_id' => $googleId,
-                        'password'  => $randomPasswordHash,
-                    ]);
-                } else {
-                    $insertStmt = $pdo->prepare(
-                        'INSERT INTO users (name, email, password)
-                         VALUES (:name, :email, :password)'
-                    );
-                    $insertStmt->execute([
-                        'name'     => $name,
-                        'email'    => $email,
-                        'password' => $randomPasswordHash,
-                    ]);
-                }
+                $insertStmt = $pdo->prepare(
+                    'INSERT INTO users (name, email, google_id, password)
+                     VALUES (:name, :email, :google_id, :password)'
+                );
+                $insertStmt->execute([
+                    'name'      => $name,
+                    'email'     => $email,
+                    'google_id' => $googleId,
+                    'password'  => $randomPasswordHash,
+                ]);
 
                 $newId = (int) $pdo->lastInsertId();
                 $user = [
@@ -444,7 +424,7 @@ final class Auth
                     'theme_preference' => 'light',
                 ];
                 $created = true;
-            } else {
+            } elseif (!$linked) {
                 // Reset any stale failed password attempts on verified Google sign-in
                 $resetStmt = $pdo->prepare(
                     'UPDATE users
@@ -482,23 +462,6 @@ final class Auth
         ];
 
         return ['ok' => true, 'created' => $created, 'linked' => $linked, 'error' => null];
-    }
-
-    private static function hasGoogleIdColumn(PDO $pdo): bool
-    {
-        static $cached = null;
-        if ($cached !== null) {
-            return $cached;
-        }
-
-        try {
-            $stmt = $pdo->query("SHOW COLUMNS FROM users LIKE 'google_id'");
-            $cached = $stmt !== false && $stmt->fetch() !== false;
-        } catch (Throwable $e) {
-            $cached = false;
-        }
-
-        return $cached;
     }
 
     public static function logout(): void
