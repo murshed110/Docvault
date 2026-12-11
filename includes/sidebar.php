@@ -19,7 +19,8 @@ $nav = [
     ['key' => 'profile',       'label' => 'Profile',         'href' => 'profile.php',          'icon' => 'bi-person-circle'],
 ];
 if (($currentUser['role'] ?? '') === 'admin') {
-    $nav[] = ['key' => 'admin', 'label' => 'Admin', 'href' => 'admin/dashboard.php', 'icon' => 'bi-bar-chart'];
+    $nav[] = ['key' => 'admin',         'label' => 'Admin',   'href' => 'admin/dashboard.php', 'icon' => 'bi-bar-chart'];
+    $nav[] = ['key' => 'admin_backups', 'label' => 'Backups', 'href' => 'admin/backups.php',   'icon' => 'bi-archive'];
 }
 ?>
 <aside class="dv-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="dvSidebar" aria-label="Sidebar">

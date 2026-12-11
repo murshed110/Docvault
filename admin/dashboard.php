@@ -76,6 +76,9 @@ require BASE_PATH . '/includes/header.php';
     <p class="dv-page-subtitle">System-wide overview and account role management. Private user documents remain strictly isolated.</p>
   </div>
   <div class="dv-page-actions">
+    <a class="btn btn-primary" href="<?= e(url('admin/backups.php')) ?>">
+      <i class="bi bi-archive me-1" aria-hidden="true"></i>Backup &amp; restore
+    </a>
     <a class="btn btn-outline-primary" href="<?= e(url('dashboard.php')) ?>">
       <i class="bi bi-grid-1x2 me-1" aria-hidden="true"></i>My vault
     </a>

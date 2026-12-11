@@ -25,6 +25,10 @@ return [
     'storage_path' => dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'docvault_storage'
                       . DIRECTORY_SEPARATOR . 'uploads',
 
+    // Private backup archive directory OUTSIDE the public webroot (defaults to docvault_storage/backups).
+    'backup_path' => dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'docvault_storage'
+                     . DIRECTORY_SEPARATOR . 'backups',
+
     // File upload settings
     'max_upload_bytes' => 5 * 1024 * 1024, // 5 MB
     'allowed_types'    => [               // extension => verified MIME type

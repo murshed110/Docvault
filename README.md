@@ -51,6 +51,11 @@ DocVault is a secure, web-based Personal & Family Document Management System bui
 - Displays aggregate system counts (Registered Users, Administrators, Total Documents, Total Categories), recently registered users, and a user role management table.
 - Prevents administrators from modifying their own role or removing the last remaining administrator, and never exposes private document titles, files, or password hashes.
 
+### 8. Backup & Restore System (`admin/backups.php`, `admin/backup_download.php`, `classes/BackupManager.php`)
+- Administrator-only (`require_admin()`) backup creation for **Database**, **Documents**, or **Complete** archives stored outside the webroot (`docvault_storage/backups`).
+- Every archive includes a `manifest.json` with per-file SHA-256 checksums plus an archive-level `.sha256` sidecar, verified immediately upon creation and before any restore.
+- Safe restore validates all checksums and archive paths, creates an automatic pre-restore safety backup, restores only the 5 whitelisted DocVault tables via PDO prepared statements and private storage files inside `docvault_storage/uploads`, and requires explicit confirmation (`RESTORE` + checkbox).
+
 ---
 
 ## Technologies Used
@@ -156,6 +161,19 @@ You can also click **Check for reminders** inside `http://localhost/docvault/not
 4. Finish and test with **Run**.
 
 *(If upgrading an existing database created before this feature, run `sql/migrations/2026_12_11_notifications_intervals.sql` in phpMyAdmin or MySQL CLI.)*
+
+### 8. Backup & Restore Guide (Administrators)
+- **Storage Location:** Backups are stored outside the public webroot in `C:\xampp\docvault_storage\backups` (configurable via `backup_path` in `config/app.php`) and excluded from Git via `.gitignore`.
+- **Generating Backups:** Sign in as an administrator and open **Backups** (`http://localhost/docvault/admin/backups.php`). Choose **Database backup**, **Document backup**, or **Complete backup** (database + private documents). Each archive is automatically verified with SHA-256 checksums before being reported as successful.
+- **Verifying Backups:** Click **Verify** on any backup in `admin/backups.php` to re-check its archive `.sha256` sidecar, `manifest.json`, every file's size and SHA-256 hash, and archive path safety.
+- **Restoring Safely:**
+  1. Perform restores during a brief maintenance window while no users are uploading documents.
+  2. Click **Restore** on a verified backup, tick the confirmation checkbox, and type `RESTORE`.
+  3. DocVault automatically re-verifies the archive and creates a **pre-restore safety backup** (`docvault_safety_*.zip`) before restoring the 5 application tables via PDO prepared statements and/or private document files inside `docvault_storage/uploads`.
+  4. Application source code and `config/` files are never overwritten. Users may need to sign in again after a database restore.
+  5. For manual emergency SQL recovery (e.g., into a brand-new server), extract `database.sql` from the backup `.zip` and import it via phpMyAdmin after verifying the archive's `.sha256` hash.
+- **Recommended Frequency:** Create a **Complete backup** weekly (and immediately before any schema upgrade or bulk change), and download an off-machine copy periodically.
+- **Recovery Limitations & Requirements:** Automated restore requires the 5 DocVault tables from `sql/schema.sql` to exist and the PHP process to have write permissions to `docvault_storage/uploads` and `docvault_storage/backups`. Very large document vaults may require increasing PHP `memory_limit` and `max_execution_time` when creating or restoring complete archives via the web UI.
 
 ---
 
