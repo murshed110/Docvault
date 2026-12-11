@@ -29,10 +29,14 @@ if (($currentUser['role'] ?? '') === 'admin') {
             data-bs-target="#dvSidebar" aria-label="Close menu"></button>
   </div>
   <div class="offcanvas-body d-flex flex-column">
-    <div class="dv-sidebar-brand d-none d-lg-block">
+    <div class="dv-sidebar-brand d-none d-lg-flex align-items-center justify-content-between gap-2">
       <a class="dv-brand" href="<?= e(url('dashboard.php')) ?>">
         <span class="dv-brand-mark"><i class="bi bi-safe2-fill" aria-hidden="true"></i></span><?= e(config('name')) ?>
       </a>
+      <button type="button" class="dv-icon-btn dv-sidebar-collapse-btn" data-sidebar-toggle
+              aria-controls="dvSidebar" aria-expanded="true" aria-label="Hide sidebar" title="Hide sidebar">
+        <i class="bi bi-layout-sidebar-inset" aria-hidden="true"></i>
+      </button>
     </div>
 
     <nav aria-label="Main">

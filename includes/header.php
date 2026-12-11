@@ -36,6 +36,9 @@ $jsVersion  = (string) @filemtime(BASE_PATH . '/assets/js/app.js');
         var t = accountTheme || localStorage.getItem('dv-theme') || 'dark';
         if (accountTheme) { localStorage.setItem('dv-theme', accountTheme); }
         document.documentElement.setAttribute('data-bs-theme', t);
+        if (localStorage.getItem('dv-sidebar-collapsed') === '1') {
+          document.documentElement.setAttribute('data-sidebar-collapsed', 'true');
+        }
       } catch (e) {}
     })();
   </script>
@@ -65,6 +68,12 @@ $jsVersion  = (string) @filemtime(BASE_PATH . '/assets/js/app.js');
       </button>
     </div>
     <main id="main" class="dv-content" tabindex="-1">
+      <div class="dv-sidebar-reopen d-none d-lg-flex">
+        <button type="button" class="btn btn-sm btn-outline-primary dv-sidebar-reopen-btn"
+                data-sidebar-toggle aria-controls="dvSidebar" aria-expanded="false">
+          <i class="bi bi-layout-sidebar me-1" aria-hidden="true"></i>Open menu
+        </button>
+      </div>
 <?php else: ?>
 <header class="dv-public-nav">
   <div class="container dv-public-nav-inner py-2">

@@ -32,6 +32,27 @@
     });
   });
 
+  /* ---------- Collapsible desktop sidebar ---------- */
+  function applySidebarState(collapsed) {
+    if (collapsed) {
+      root.setAttribute('data-sidebar-collapsed', 'true');
+    } else {
+      root.removeAttribute('data-sidebar-collapsed');
+    }
+    document.querySelectorAll('[data-sidebar-toggle]').forEach((btn) => {
+      btn.setAttribute('aria-expanded', String(!collapsed));
+    });
+  }
+
+  applySidebarState(root.getAttribute('data-sidebar-collapsed') === 'true');
+  document.querySelectorAll('[data-sidebar-toggle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextCollapsed = root.getAttribute('data-sidebar-collapsed') !== 'true';
+      try { localStorage.setItem('dv-sidebar-collapsed', nextCollapsed ? '1' : '0'); } catch (e) { /* ignore */ }
+      applySidebarState(nextCollapsed);
+    });
+  });
+
   /* ---------- Password visibility ---------- */
   document.querySelectorAll('[data-password-toggle]').forEach((button) => {
     button.addEventListener('click', () => {

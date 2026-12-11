@@ -648,10 +648,42 @@ h1, h2, h3, h4, h5, h6 {
     position: sticky;
     top: 0;
     height: 100vh;
+    overflow: hidden;
     /* Override Bootstrap .offcanvas-lg background-color: transparent !important */
     background-color: var(--dv-sidebar-bg) !important;
     border-right: 1px solid rgba(255, 255, 255, 0.08);
+    transition: width 0.2s ease, flex-basis 0.2s ease, border-color 0.2s ease;
   }
+  .dv-shell > .dv-sidebar.offcanvas-lg .offcanvas-body {
+    width: var(--dv-sidebar-width);
+    transition: opacity 0.15s ease;
+  }
+  [data-sidebar-collapsed="true"] .dv-shell > .dv-sidebar.offcanvas-lg {
+    flex-basis: 0;
+    width: 0;
+    border-right-color: transparent;
+    pointer-events: none;
+  }
+  [data-sidebar-collapsed="true"] .dv-shell > .dv-sidebar.offcanvas-lg .offcanvas-body {
+    opacity: 0;
+  }
+  .dv-sidebar-reopen {
+    display: none !important;
+    margin-bottom: 1rem;
+  }
+  [data-sidebar-collapsed="true"] .dv-sidebar-reopen {
+    display: flex !important;
+  }
+}
+.dv-sidebar-reopen-btn {
+  background: var(--dv-surface-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.dv-sidebar-collapse-btn {
+  width: 32px;
+  height: 32px;
+  font-size: 0.95rem;
 }
 .dv-sidebar .offcanvas-body { padding: 1rem; }
 .dv-sidebar-brand { padding: 0.35rem 0.5rem 1.25rem; }
