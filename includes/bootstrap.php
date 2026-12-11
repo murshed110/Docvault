@@ -40,6 +40,16 @@ session_set_cookie_params([
     'samesite' => 'Lax',
 ]);
 if (session_status() === PHP_SESSION_NONE) {
+    $sessionDriver = strtolower(trim((string) env_value('SESSION_DRIVER', 'file')));
+    if ($sessionDriver === 'database') {
+        $defaultLifetime = (int) ini_get('session.gc_maxlifetime');
+        if ($defaultLifetime < 60) {
+            $defaultLifetime = 1440;
+        }
+        $sessionLifetime = env_int('SESSION_LIFETIME', $defaultLifetime, 60);
+        ini_set('session.gc_maxlifetime', (string) $sessionLifetime);
+        session_set_save_handler(new DbSessionHandler(Database::connection(), $sessionLifetime), true);
+    }
     session_start();
 }
 

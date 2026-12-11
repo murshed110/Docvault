@@ -117,3 +117,15 @@ CREATE TABLE notifications (
   CONSTRAINT fk_notifications_document
     FOREIGN KEY (document_id) REFERENCES documents (id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- ---------------------------------------------------------------
+-- sessions (optional DB-backed PHP sessions when SESSION_DRIVER=database)
+-- ---------------------------------------------------------------
+CREATE TABLE sessions (
+  id         CHAR(64)     NOT NULL COMMENT 'SHA-256 hash of PHP session ID',
+  payload    MEDIUMBLOB   NOT NULL COMMENT 'Serialized PHP session payload',
+  expires_at INT UNSIGNED NOT NULL COMMENT 'UNIX timestamp when session expires',
+  updated_at INT UNSIGNED NOT NULL COMMENT 'UNIX timestamp of last write/touch',
+  PRIMARY KEY (id),
+  KEY idx_sessions_expires_at (expires_at)
+) ENGINE=InnoDB;
