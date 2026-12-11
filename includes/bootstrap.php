@@ -48,3 +48,6 @@ header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: same-origin');
 header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+if (is_https() && !config('debug')) {
+    header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+}

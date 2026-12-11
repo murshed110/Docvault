@@ -8,10 +8,12 @@ declare(strict_types=1);
 return [
     'name' => 'DocVault',
 
-    // URL path where the application lives (e.g. http://localhost/docvault/ -> '/docvault').
+    // URL path where the application lives:
+    // - Local XAMPP subfolder (http://localhost/docvault/): '/docvault'
+    // - Production domain root (https://yourdomain.com/):   ''
     'base_url' => '/docvault',
 
-    // Set to true only during local development; keep false in production.
+    // Set to true only during local development; MUST be false in production.
     'debug' => false,
 
     // Any valid PHP timezone identifier (e.g. 'UTC', 'Europe/London', 'Asia/Dhaka').
@@ -21,11 +23,14 @@ return [
     'min_php' => '8.0.0',
 
     // Private upload directory OUTSIDE the public webroot so files cannot be served directly.
-    // Adjust this path if your webroot structure differs from XAMPP's default htdocs layout.
+    // - Local XAMPP (C:\xampp\htdocs\DocVault): dirname(__DIR__, 3) -> C:\xampp\docvault_storage\uploads
+    // - Hostinger public_html root:             dirname(__DIR__, 2) -> /home/uXXXXXX/domains/yourdomain.com/docvault_storage/uploads
     'storage_path' => dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'docvault_storage'
                       . DIRECTORY_SEPARATOR . 'uploads',
 
-    // Private backup archive directory OUTSIDE the public webroot (defaults to docvault_storage/backups).
+    // Private backup archive directory OUTSIDE the public webroot.
+    // - Local XAMPP:                dirname(__DIR__, 3) -> C:\xampp\docvault_storage\backups
+    // - Hostinger public_html root: dirname(__DIR__, 2) -> /home/uXXXXXX/domains/yourdomain.com/docvault_storage/backups
     'backup_path' => dirname(__DIR__, 3) . DIRECTORY_SEPARATOR . 'docvault_storage'
                      . DIRECTORY_SEPARATOR . 'backups',
 

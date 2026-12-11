@@ -1,0 +1,28 @@
+# DocVault Production Security & Routing Rules (Apache / LiteSpeed / Hostinger)
+
+# 1. Disable directory listing everywhere
+Options -Indexes
+
+# 2. Prevent direct HTTP access to dotfiles and documentation/metadata files
+<FilesMatch "(^\.|^(README|DEPLOYMENT|AGENTS)\.md$|\.(sql|bak|log|ini|sh|env)$)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# 3. Block direct web access to internal application folders
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Block direct access to internal PHP libraries, configs, CLI scripts, and SQL schemas
+  RewriteRule ^(classes|config|includes|scripts|sql|tests|export)(/|$) - [F,L,NC]
+
+  # Optional: Force HTTPS in production (uncomment after enabling SSL on your live domain)
+  # RewriteCond %{HTTPS} !=on
+  # RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+  # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
