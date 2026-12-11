@@ -2,12 +2,21 @@
 declare(strict_types=1);
 
 /** sidebar.php - navigation for signed-in pages (included by header.php). */
+$sidebarUnreadCount = 0;
+if (is_array($currentUser) && !empty($currentUser['id']) && is_int($currentUser['id'])) {
+    try {
+        $sidebarUnreadCount = Notification::unreadCountForUser($currentUser['id']);
+    } catch (Throwable $e) {
+        $sidebarUnreadCount = 0;
+    }
+}
 $nav = [
-    ['key' => 'dashboard',  'label' => 'Dashboard',       'href' => 'dashboard.php',        'icon' => 'bi-grid-1x2'],
-    ['key' => 'documents',  'label' => 'My documents',    'href' => 'documents/index.php',  'icon' => 'bi-folder2-open'],
-    ['key' => 'upload',     'label' => 'Upload document', 'href' => 'documents/add.php',    'icon' => 'bi-cloud-arrow-up'],
-    ['key' => 'categories', 'label' => 'Categories',      'href' => 'categories/index.php', 'icon' => 'bi-tags'],
-    ['key' => 'profile',    'label' => 'Profile',         'href' => 'profile.php',          'icon' => 'bi-person-circle'],
+    ['key' => 'dashboard',     'label' => 'Dashboard',       'href' => 'dashboard.php',        'icon' => 'bi-grid-1x2'],
+    ['key' => 'documents',     'label' => 'My documents',    'href' => 'documents/index.php',  'icon' => 'bi-folder2-open'],
+    ['key' => 'upload',        'label' => 'Upload document', 'href' => 'documents/add.php',    'icon' => 'bi-cloud-arrow-up'],
+    ['key' => 'categories',    'label' => 'Categories',      'href' => 'categories/index.php', 'icon' => 'bi-tags'],
+    ['key' => 'notifications', 'label' => 'Notifications',   'href' => 'notifications.php',    'icon' => 'bi-bell', 'badge' => $sidebarUnreadCount],
+    ['key' => 'profile',       'label' => 'Profile',         'href' => 'profile.php',          'icon' => 'bi-person-circle'],
 ];
 if (($currentUser['role'] ?? '') === 'admin') {
     $nav[] = ['key' => 'admin', 'label' => 'Admin', 'href' => 'admin/dashboard.php', 'icon' => 'bi-bar-chart'];
@@ -33,7 +42,13 @@ if (($currentUser['role'] ?? '') === 'admin') {
             <a href="<?= e(url($item['href'])) ?>"
                class="<?= $activeNav === $item['key'] ? 'active' : '' ?>"
                <?= $activeNav === $item['key'] ? 'aria-current="page"' : '' ?>>
-              <i class="bi <?= e($item['icon']) ?>" aria-hidden="true"></i><?= e($item['label']) ?>
+              <i class="bi <?= e($item['icon']) ?>" aria-hidden="true"></i>
+              <span><?= e($item['label']) ?></span>
+              <?php if (array_key_exists('badge', $item)): ?>
+                <span class="dv-nav-badge<?= (int) $item['badge'] === 0 ? ' d-none' : '' ?>" data-unread-badge>
+                  <?= e((string) $item['badge']) ?>
+                </span>
+              <?php endif; ?>
             </a>
           </li>
         <?php endforeach; ?>

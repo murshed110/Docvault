@@ -262,7 +262,7 @@ require BASE_PATH . '/includes/header.php';
     </div>
 
     <div class="col-12 col-sm-6 col-lg-4">
-      <div class="dv-card dv-stat-card">
+      <a class="dv-card dv-stat-card" href="<?= e(url('notifications.php')) ?>">
         <div class="dv-stat-top">
           <span class="dv-stat-label">Unread notifications</span>
           <span class="dv-stat-icon <?= $unreadNotifications > 0 ? 'dv-stat-icon-soon' : '' ?>">
@@ -273,7 +273,7 @@ require BASE_PATH . '/includes/header.php';
           <div class="dv-stat-value"><?= e((string) $unreadNotifications) ?></div>
           <div class="dv-stat-meta"><?= $unreadNotifications === 0 ? 'All caught up' : 'Pending expiry alerts' ?></div>
         </div>
-      </div>
+      </a>
     </div>
   </div>
 </section>

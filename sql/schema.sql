@@ -97,18 +97,20 @@ CREATE TABLE document_activity (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------
--- notifications (one row per document per alert type)
+-- notifications (one row per document per alert type & reminder interval)
 -- ---------------------------------------------------------------
 CREATE TABLE notifications (
-  id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  user_id     INT UNSIGNED NOT NULL,
-  document_id INT UNSIGNED NOT NULL,
-  type        ENUM('expired','expiring_soon') NOT NULL,
-  message     VARCHAR(255) NOT NULL,
-  status      ENUM('unread','read','dismissed') NOT NULL DEFAULT 'unread',
-  created_at  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  id            INT UNSIGNED      NOT NULL AUTO_INCREMENT,
+  user_id       INT UNSIGNED      NOT NULL,
+  document_id   INT UNSIGNED      NOT NULL,
+  type          ENUM('expired','expiring_soon') NOT NULL,
+  title         VARCHAR(150)      NOT NULL DEFAULT '',
+  reminder_days SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '30, 7, 1 for upcoming reminders; 0 for expired',
+  message       VARCHAR(255)      NOT NULL,
+  status        ENUM('unread','read','dismissed') NOT NULL DEFAULT 'unread',
+  created_at    TIMESTAMP         NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_notifications_document_type (document_id, type),
+  UNIQUE KEY uq_notifications_document_interval (document_id, type, reminder_days),
   KEY idx_notifications_user_status (user_id, status),
   CONSTRAINT fk_notifications_user
     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,

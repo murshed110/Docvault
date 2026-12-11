@@ -42,7 +42,11 @@ DocVault is a secure, web-based Personal & Family Document Management System bui
 - Secure password change requiring current password verification via `password_verify()`, followed by session regeneration and CSRF rotation.
 - Light/dark theme preference persisted in `users.theme_preference` and synchronised with the sidebar/topbar theme toggle.
 
-### 6. Admin Dashboard (`admin/dashboard.php`)
+### 6. Notification Center & Automatic Expiry Reminders (`notifications.php`, `api/notifications.php`, `scripts/generate_expiry_notifications.php`)
+- Automatically generates **30-day**, **7-day**, **1-day**, and **expired** document alerts with database-level duplicate prevention (`UNIQUE KEY (document_id, type, reminder_days)`).
+- Responsive Notification Center accessible from the sidebar (with live unread count badge) and Dashboard, supporting filter tabs (`All`, `Unread`, `Expiring soon`, `Expired`), AJAX mark-as-read, mark-all-as-read, dismiss, and manual reminder checks.
+
+### 7. Admin Dashboard (`admin/dashboard.php`)
 - Protected server-side with `require_admin()` (guests redirect to login; regular users are denied and redirected to `dashboard.php`).
 - Displays aggregate system counts (Registered Users, Administrators, Total Documents, Total Categories), recently registered users, and a user role management table.
 - Prevents administrators from modifying their own role or removing the last remaining administrator, and never exposes private document titles, files, or password hashes.
@@ -132,6 +136,26 @@ UPDATE users SET role = 'admin' WHERE email = 'your-email@example.com';
 ```
 
 Then sign out and sign back in to see the **Admin** link in the sidebar.
+
+### 7. Scheduled Expiry Notifications (Windows Task Scheduler & Manual Testing)
+DocVault generates expiry reminders (30-day, 7-day, 1-day, and expired) via a dedicated CLI script so reminders are not recalculated on every page load.
+
+**Manual execution (local XAMPP testing):**
+```powershell
+C:\xampp\php\php.exe C:\xampp\htdocs\DocVault\scripts\generate_expiry_notifications.php
+```
+You can also click **Check for reminders** inside `http://localhost/docvault/notifications.php` while signed in to scan your own documents on demand.
+
+**Automatic daily run with Windows Task Scheduler:**
+1. Open **Task Scheduler** → **Create Basic Task...** → Name it `DocVault Expiry Reminders`.
+2. Choose **Daily** (e.g., `08:00 AM`).
+3. Action: **Start a program**
+   - **Program/script:** `C:\xampp\php\php.exe`
+   - **Add arguments:** `C:\xampp\htdocs\DocVault\scripts\generate_expiry_notifications.php`
+   - **Start in:** `C:\xampp\htdocs\DocVault`
+4. Finish and test with **Run**.
+
+*(If upgrading an existing database created before this feature, run `sql/migrations/2026_12_11_notifications_intervals.sql` in phpMyAdmin or MySQL CLI.)*
 
 ---
 

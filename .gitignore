@@ -19,6 +19,7 @@ setup_check.php
 *.zip
 *.sql
 !sql/schema.sql
+!sql/migrations/*.sql
 
 # Editor and OS
 .vscode/
