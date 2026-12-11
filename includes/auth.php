@@ -92,7 +92,7 @@ function sanitize_intended_url(?string $rawUrl): ?string
         return null;
     }
 
-    if (preg_match('#^(login\.php|register\.php|logout\.php)$#i', $relativePath) === 1) {
+    if (preg_match('#^(login\.php|register\.php|logout\.php|google_login\.php|google_callback\.php)$#i', $relativePath) === 1) {
         return null;
     }
 

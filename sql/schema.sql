@@ -17,6 +17,7 @@ CREATE TABLE users (
   id               INT UNSIGNED     NOT NULL AUTO_INCREMENT,
   name             VARCHAR(100)     NOT NULL,
   email            VARCHAR(150)     NOT NULL,
+  google_id        VARCHAR(64)      NULL DEFAULT NULL COMMENT 'Verified Google OpenID Connect sub identifier',
   password         VARCHAR(255)     NOT NULL COMMENT 'password_hash() output',
   role             ENUM('user','admin')  NOT NULL DEFAULT 'user',
   theme_preference ENUM('light','dark')  NOT NULL DEFAULT 'light',
@@ -25,7 +26,8 @@ CREATE TABLE users (
   created_at       TIMESTAMP        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at       TIMESTAMP        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uq_users_email (email)
+  UNIQUE KEY uq_users_email (email),
+  UNIQUE KEY uq_users_google_id (google_id)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------

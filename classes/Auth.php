@@ -320,6 +320,187 @@ final class Auth
         }
     }
 
+    /**
+     * Authenticate or register a user using a cryptographically verified Google identity.
+     *
+     * Linking rules:
+     * - Matches existing user by google_id first (when google_id column exists).
+     * - Otherwise matches existing user by verified email and safely links google_id
+     *   (rejecting if that email is already linked to a different Google subject).
+     * - Creates a new user account with an unguessable random password hash when no match exists.
+     * - Always regenerates the session ID and rotates the CSRF token on success.
+     *
+     * @return array{ok: bool, created: bool, linked: bool, error: ?string}
+     */
+    public static function loginWithGoogle(string $googleId, string $email, string $name): array
+    {
+        $googleId = trim($googleId);
+        $email = mb_strtolower(trim($email));
+        $name = mb_substr(trim($name), 0, 100);
+        if (mb_strlen($name) < 2) {
+            $name = 'DocVault User';
+        }
+
+        if ($googleId === '' || $email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return ['ok' => false, 'created' => false, 'linked' => false, 'error' => 'Invalid Google account details.'];
+        }
+
+        $pdo = Database::connection();
+        $hasGoogleIdCol = self::hasGoogleIdColumn($pdo);
+        $created = false;
+        $linked = false;
+
+        try {
+            $pdo->beginTransaction();
+
+            $user = false;
+
+            if ($hasGoogleIdCol) {
+                $stmt = $pdo->prepare(
+                    'SELECT id, name, email, role, theme_preference, google_id
+                     FROM users
+                     WHERE google_id = :google_id
+                     LIMIT 1
+                     FOR UPDATE'
+                );
+                $stmt->execute(['google_id' => $googleId]);
+                $user = $stmt->fetch();
+            }
+
+            if ($user === false) {
+                $cols = $hasGoogleIdCol
+                    ? 'id, name, email, role, theme_preference, google_id'
+                    : 'id, name, email, role, theme_preference';
+                $stmt = $pdo->prepare(
+                    "SELECT {$cols}
+                     FROM users
+                     WHERE email = :email
+                     LIMIT 1
+                     FOR UPDATE"
+                );
+                $stmt->execute(['email' => $email]);
+                $user = $stmt->fetch();
+
+                if ($user !== false && $hasGoogleIdCol) {
+                    $existingGoogleId = isset($user['google_id']) && is_string($user['google_id'])
+                        ? trim($user['google_id'])
+                        : '';
+                    if ($existingGoogleId !== '' && !hash_equals($existingGoogleId, $googleId)) {
+                        $pdo->rollBack();
+                        return [
+                            'ok'      => false,
+                            'created' => false,
+                            'linked'  => false,
+                            'error'   => 'This email address is already linked to a different Google account.',
+                        ];
+                    }
+                    if ($existingGoogleId === '') {
+                        $linkStmt = $pdo->prepare(
+                            'UPDATE users
+                             SET google_id = :google_id,
+                                 failed_attempts = 0,
+                                 locked_until = NULL
+                             WHERE id = :id'
+                        );
+                        $linkStmt->bindValue(':google_id', $googleId, PDO::PARAM_STR);
+                        $linkStmt->bindValue(':id', (int) $user['id'], PDO::PARAM_INT);
+                        $linkStmt->execute();
+                        $linked = true;
+                    }
+                }
+            }
+
+            if ($user === false) {
+                $randomPasswordHash = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+                if ($hasGoogleIdCol) {
+                    $insertStmt = $pdo->prepare(
+                        'INSERT INTO users (name, email, google_id, password)
+                         VALUES (:name, :email, :google_id, :password)'
+                    );
+                    $insertStmt->execute([
+                        'name'      => $name,
+                        'email'     => $email,
+                        'google_id' => $googleId,
+                        'password'  => $randomPasswordHash,
+                    ]);
+                } else {
+                    $insertStmt = $pdo->prepare(
+                        'INSERT INTO users (name, email, password)
+                         VALUES (:name, :email, :password)'
+                    );
+                    $insertStmt->execute([
+                        'name'     => $name,
+                        'email'    => $email,
+                        'password' => $randomPasswordHash,
+                    ]);
+                }
+
+                $newId = (int) $pdo->lastInsertId();
+                $user = [
+                    'id'               => $newId,
+                    'name'             => $name,
+                    'email'            => $email,
+                    'role'             => 'user',
+                    'theme_preference' => 'light',
+                ];
+                $created = true;
+            } else {
+                // Reset any stale failed password attempts on verified Google sign-in
+                $resetStmt = $pdo->prepare(
+                    'UPDATE users
+                     SET failed_attempts = 0,
+                         locked_until = NULL
+                     WHERE id = :id'
+                );
+                $resetStmt->bindValue(':id', (int) $user['id'], PDO::PARAM_INT);
+                $resetStmt->execute();
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('DocVault Google login DB error: ' . $e->getMessage());
+            return [
+                'ok'      => false,
+                'created' => false,
+                'linked'  => false,
+                'error'   => 'Could not complete Google sign-in. Please try again.',
+            ];
+        }
+
+        session_regenerate_id(true);
+        Csrf::rotate();
+
+        $_SESSION[self::SESSION_KEY] = [
+            'id'               => (int) $user['id'],
+            'name'             => (string) $user['name'],
+            'email'            => (string) $user['email'],
+            'role'             => (string) $user['role'],
+            'theme_preference' => (string) $user['theme_preference'],
+        ];
+
+        return ['ok' => true, 'created' => $created, 'linked' => $linked, 'error' => null];
+    }
+
+    private static function hasGoogleIdColumn(PDO $pdo): bool
+    {
+        static $cached = null;
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        try {
+            $stmt = $pdo->query("SHOW COLUMNS FROM users LIKE 'google_id'");
+            $cached = $stmt !== false && $stmt->fetch() !== false;
+        } catch (Throwable $e) {
+            $cached = false;
+        }
+
+        return $cached;
+    }
+
     public static function logout(): void
     {
         $_SESSION = [];

@@ -1399,6 +1399,54 @@ a.dv-page-link:hover {
   color: var(--bs-secondary-color);
 }
 
+/* ---- Google OAuth button & divider ---- */
+.dv-google-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.62rem 1rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--bs-border-color);
+  background: var(--dv-surface);
+  color: var(--bs-body-color);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dv-google-btn:hover,
+.dv-google-btn:focus-visible {
+  background: var(--dv-surface-muted);
+  border-color: var(--dv-focus);
+  color: var(--bs-body-color);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.18);
+}
+.dv-google-icon {
+  flex-shrink: 0;
+  display: block;
+}
+.dv-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.1rem 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dv-auth-divider::before,
+.dv-auth-divider::after {
+  content: "";
+  flex: 1 1 0;
+  height: 1px;
+  background: var(--bs-border-color);
+}
+
 /* ---- Toasts ---- */
 #dvToastArea { z-index: 2100; }
 
