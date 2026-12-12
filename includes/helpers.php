@@ -64,10 +64,17 @@ function env_int(string $key, int $default, ?int $min = null): int
  * Resolve active document storage driver:
  * - 'local' (default for XAMPP: private filesystem outside webroot)
  * - 'database' (opt-in for stateless serverless environments like Vercel + TiDB Cloud)
+ *
+ * Uses DOCVAULT_STORAGE_DRIVER (preferred; avoids colliding with Buildah's STORAGE_DRIVER
+ * during container builds on Vercel), falling back to STORAGE_DRIVER for local overrides.
  */
 function storage_driver(): string
 {
-    $driver = strtolower(trim((string) env_value('STORAGE_DRIVER', 'local')));
+    $raw = env_value('DOCVAULT_STORAGE_DRIVER');
+    if ($raw === null || trim($raw) === '') {
+        $raw = env_value('STORAGE_DRIVER', 'local');
+    }
+    $driver = strtolower(trim((string) $raw));
     return $driver === 'database' ? 'database' : 'local';
 }
 
