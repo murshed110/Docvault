@@ -60,6 +60,7 @@ CREATE TABLE documents (
   file_path         VARCHAR(500) NOT NULL COMMENT 'relative to the private storage root',
   file_type         VARCHAR(100) NOT NULL COMMENT 'verified MIME type',
   file_size         BIGINT UNSIGNED NOT NULL COMMENT 'bytes',
+  file_data         MEDIUMBLOB   NULL DEFAULT NULL COMMENT 'optional binary payload when STORAGE_DRIVER=database',
   notes             TEXT         NULL,
   expiry_date       DATE         NULL DEFAULT NULL,
   created_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,

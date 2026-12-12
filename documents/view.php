@@ -37,6 +37,14 @@ if ($id === false) {
 }
 
 $preview = Document::preparePreview($userId, $id);
+$cleanupPreviewTemp = static function () use (&$preview): void {
+    if (!empty($preview['is_temp']) && !empty($preview['full_path']) && is_string($preview['full_path']) && is_file($preview['full_path'])) {
+        @unlink($preview['full_path']);
+        $preview['full_path'] = null;
+        $preview['is_temp'] = false;
+    }
+};
+register_shutdown_function($cleanupPreviewTemp);
 
 if ($preview['status'] === 'not_found' || $preview['document'] === null) {
     if ($isRaw) {
@@ -93,8 +101,12 @@ if ($isRaw) {
     header('Pragma: no-cache');
     header('Expires: 0');
 
-    if ($method === 'GET') {
-        readfile($fullPath);
+    try {
+        if ($method === 'GET') {
+            readfile($fullPath);
+        }
+    } finally {
+        $cleanupPreviewTemp();
     }
     exit;
 }
@@ -149,9 +161,14 @@ if ($preview['ok'] && $preview['full_path'] !== null) {
     } elseif ($preview['mime'] === 'image/jpeg' || $preview['mime'] === 'image/png') {
         $previewMode = 'image';
     } elseif ($preview['mime'] === Document::DOCX_MIME) {
-        $docxParagraphs = Document::extractDocxParagraphs($preview['full_path']);
+        try {
+            $docxParagraphs = Document::extractDocxParagraphs($preview['full_path']);
+        } finally {
+            $cleanupPreviewTemp();
+        }
         $previewMode = ($docxParagraphs !== null && $docxParagraphs !== []) ? 'docx_text' : 'docx_fallback';
     }
+    $cleanupPreviewTemp();
 } elseif ($preview['status'] === 'missing_file') {
     $previewMode = 'missing';
 }

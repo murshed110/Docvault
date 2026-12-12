@@ -26,15 +26,24 @@ if ($id === false) {
 }
 
 $result = Document::prepareDownload($userId, $id);
-if (!$result['ok'] || $result['document'] === null || $result['full_path'] === null) {
+if (!$result['ok'] || $result['document'] === null) {
     http_response_code(404);
     exit('Document not found.');
 }
 
 $doc = $result['document'];
+$fileData = $result['file_data'] ?? null;
 $fullPath = $result['full_path'];
-$fileSize = @filesize($fullPath);
-if ($fileSize === false) {
+
+if (is_string($fileData)) {
+    $fileSize = strlen($fileData);
+} elseif (is_string($fullPath)) {
+    $fileSize = @filesize($fullPath);
+    if ($fileSize === false) {
+        http_response_code(404);
+        exit('Document not found.');
+    }
+} else {
     http_response_code(404);
     exit('Document not found.');
 }
@@ -68,6 +77,10 @@ header('Pragma: no-cache');
 header('Expires: 0');
 
 if ($method === 'GET') {
-    readfile($fullPath);
+    if (is_string($fileData)) {
+        echo $fileData;
+    } elseif (is_string($fullPath)) {
+        readfile($fullPath);
+    }
 }
 exit;

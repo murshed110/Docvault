@@ -61,6 +61,17 @@ function env_int(string $key, int $default, ?int $min = null): int
 }
 
 /**
+ * Resolve active document storage driver:
+ * - 'local' (default for XAMPP: private filesystem outside webroot)
+ * - 'database' (opt-in for stateless serverless environments like Vercel + TiDB Cloud)
+ */
+function storage_driver(): string
+{
+    $driver = strtolower(trim((string) env_value('STORAGE_DRIVER', 'local')));
+    return $driver === 'database' ? 'database' : 'local';
+}
+
+/**
  * Load application settings from config/app.php when present (local XAMPP),
  * or fall back to production environment variables when config/app.php is absent.
  *

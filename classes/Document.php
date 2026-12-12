@@ -106,6 +106,31 @@ final class Document
         return max(1, (int) config('max_upload_bytes', 5 * 1024 * 1024));
     }
 
+    public static function useDatabaseStorage(): bool
+    {
+        return storage_driver() === 'database';
+    }
+
+    /**
+     * Fetch the binary file payload for a single owned document when STORAGE_DRIVER=database.
+     * Never called by listing/dashboard queries so list queries remain fast.
+     */
+    private static function fetchFileData(int $userId, int $documentId): ?string
+    {
+        $stmt = Database::connection()->prepare(
+            'SELECT file_data FROM documents WHERE id = :id AND user_id = :user_id LIMIT 1'
+        );
+        $stmt->bindValue(':id', $documentId, PDO::PARAM_INT);
+        $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
+        $stmt->execute();
+        $data = $stmt->fetchColumn();
+
+        if (!is_string($data) || $data === '') {
+            return null;
+        }
+        return $data;
+    }
+
     /**
      * Resolve and verify the private storage root outside the public webroot.
      */
@@ -437,59 +462,87 @@ final class Document
             return ['ok' => false, 'errors' => $errors, 'document_id' => null, 'title' => $title];
         }
 
-        // 7. Store file privately outside the public webroot using a random filename
-        try {
-            $root = self::storageRoot();
-        } catch (RuntimeException $e) {
-            error_log('DocVault storage error: ' . $e->getMessage());
-            return [
-                'ok'          => false,
-                'errors'      => ['form' => 'Document storage is temporarily unavailable. Please try again later.'],
-                'document_id' => null,
-                'title'       => $title,
-            ];
-        }
-
+        // 7. Store file privately (database MEDIUMBLOB when STORAGE_DRIVER=database, local disk otherwise)
+        $useDbStorage = self::useDatabaseStorage();
         $userSubdir = 'user_' . $userId;
-        $userDir = $root . DIRECTORY_SEPARATOR . $userSubdir;
-        if (!is_dir($userDir) && !@mkdir($userDir, 0750, true) && !is_dir($userDir)) {
-            error_log('DocVault failed to create user upload directory for user ' . $userId);
-            return [
-                'ok'          => false,
-                'errors'      => ['form' => 'Could not save the uploaded file. Please try again.'],
-                'document_id' => null,
-                'title'       => $title,
-            ];
-        }
-
         $storedFilename = bin2hex(random_bytes(24)) . '.' . $fileCheck['extension'];
         $relativePath = $userSubdir . '/' . $storedFilename;
-        $fullDestPath = $userDir . DIRECTORY_SEPARATOR . $storedFilename;
+        $fullDestPath = null;
+        $fileDataBytes = null;
 
-        if (!move_uploaded_file($fileCheck['tmp_name'], $fullDestPath)) {
-            error_log('DocVault move_uploaded_file failed for user ' . $userId);
-            return [
-                'ok'          => false,
-                'errors'      => ['form' => 'Could not save the uploaded file. Please try again.'],
-                'document_id' => null,
-                'title'       => $title,
-            ];
+        if ($useDbStorage) {
+            $rawBytes = @file_get_contents($fileCheck['tmp_name']);
+            if (!is_string($rawBytes) || strlen($rawBytes) !== $fileCheck['size']) {
+                error_log('DocVault failed to read uploaded temp file for DB storage (user ' . $userId . ')');
+                return [
+                    'ok'          => false,
+                    'errors'      => ['form' => 'Could not save the uploaded file. Please try again.'],
+                    'document_id' => null,
+                    'title'       => $title,
+                ];
+            }
+            $fileDataBytes = $rawBytes;
+        } else {
+            try {
+                $root = self::storageRoot();
+            } catch (RuntimeException $e) {
+                error_log('DocVault storage error: ' . $e->getMessage());
+                return [
+                    'ok'          => false,
+                    'errors'      => ['form' => 'Document storage is temporarily unavailable. Please try again later.'],
+                    'document_id' => null,
+                    'title'       => $title,
+                ];
+            }
+
+            $userDir = $root . DIRECTORY_SEPARATOR . $userSubdir;
+            if (!is_dir($userDir) && !@mkdir($userDir, 0750, true) && !is_dir($userDir)) {
+                error_log('DocVault failed to create user upload directory for user ' . $userId);
+                return [
+                    'ok'          => false,
+                    'errors'      => ['form' => 'Could not save the uploaded file. Please try again.'],
+                    'document_id' => null,
+                    'title'       => $title,
+                ];
+            }
+
+            $fullDestPath = $userDir . DIRECTORY_SEPARATOR . $storedFilename;
+            if (!move_uploaded_file($fileCheck['tmp_name'], $fullDestPath)) {
+                error_log('DocVault move_uploaded_file failed for user ' . $userId);
+                return [
+                    'ok'          => false,
+                    'errors'      => ['form' => 'Could not save the uploaded file. Please try again.'],
+                    'document_id' => null,
+                    'title'       => $title,
+                ];
+            }
+            @chmod($fullDestPath, 0640);
         }
-        @chmod($fullDestPath, 0640);
 
-        // 8. Save metadata and upload activity in a transaction; clean up file on failure
+        // 8. Save metadata (and optional file_data) + upload activity in a transaction; clean up on failure
         $pdo = Database::connection();
         try {
             $pdo->beginTransaction();
 
-            $stmt = $pdo->prepare(
-                'INSERT INTO documents
-                    (user_id, category_id, title, person_name, original_filename, stored_filename,
-                     file_path, file_type, file_size, notes, expiry_date)
-                 VALUES
-                    (:user_id, :category_id, :title, :person_name, :original_filename, :stored_filename,
-                     :file_path, :file_type, :file_size, :notes, :expiry_date)'
-            );
+            if ($useDbStorage) {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO documents
+                        (user_id, category_id, title, person_name, original_filename, stored_filename,
+                         file_path, file_type, file_size, file_data, notes, expiry_date)
+                     VALUES
+                        (:user_id, :category_id, :title, :person_name, :original_filename, :stored_filename,
+                         :file_path, :file_type, :file_size, :file_data, :notes, :expiry_date)'
+                );
+            } else {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO documents
+                        (user_id, category_id, title, person_name, original_filename, stored_filename,
+                         file_path, file_type, file_size, notes, expiry_date)
+                     VALUES
+                        (:user_id, :category_id, :title, :person_name, :original_filename, :stored_filename,
+                         :file_path, :file_type, :file_size, :notes, :expiry_date)'
+                );
+            }
             $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
             if ($categoryId === null) {
                 $stmt->bindValue(':category_id', null, PDO::PARAM_NULL);
@@ -503,6 +556,9 @@ final class Document
             $stmt->bindValue(':file_path', $relativePath);
             $stmt->bindValue(':file_type', $fileCheck['mime']);
             $stmt->bindValue(':file_size', $fileCheck['size'], PDO::PARAM_INT);
+            if ($useDbStorage) {
+                $stmt->bindValue(':file_data', $fileDataBytes, PDO::PARAM_LOB);
+            }
             $stmt->bindValue(':notes', $notes, $notes === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $stmt->bindValue(':expiry_date', $expiryDate, $expiryDate === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $stmt->execute();
@@ -515,7 +571,7 @@ final class Document
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
-            if (is_file($fullDestPath)) {
+            if ($fullDestPath !== null && is_file($fullDestPath)) {
                 @unlink($fullDestPath);
             }
             error_log('DocVault document insert failed: ' . $e->getMessage());
@@ -716,49 +772,79 @@ final class Document
     }
 
     /**
-     * Verify ownership, locate physical file safely, and verify actual file MIME
-     * consistency before serving an in-browser preview.
+     * Verify ownership, locate physical file (or materialize DB BLOB to a transient temp file),
+     * and verify actual file MIME consistency before serving an in-browser preview.
      *
-     * @return array{ok: bool, status: string, document: ?array<string, mixed>, full_path: ?string, mime: string}
+     * @return array{ok: bool, status: string, document: ?array<string, mixed>, full_path: ?string, mime: string, is_temp: bool}
      */
     public static function preparePreview(int $userId, int $documentId): array
     {
         $doc = self::findForUser($documentId, $userId);
         if ($doc === null) {
-            return ['ok' => false, 'status' => 'not_found', 'document' => null, 'full_path' => null, 'mime' => ''];
+            return ['ok' => false, 'status' => 'not_found', 'document' => null, 'full_path' => null, 'mime' => '', 'is_temp' => false];
         }
 
-        $fullPath = self::resolveSafeFilePath((string) $doc['file_path']);
-        if ($fullPath === null) {
-            error_log('DocVault missing or unsafe file path for preview of document #' . $documentId);
-            return ['ok' => false, 'status' => 'missing_file', 'document' => $doc, 'full_path' => null, 'mime' => ''];
+        $isTemp = false;
+        $fullPath = null;
+
+        if (self::useDatabaseStorage()) {
+            $bytes = self::fetchFileData($userId, $documentId);
+            if ($bytes === null) {
+                return ['ok' => false, 'status' => 'missing_file', 'document' => $doc, 'full_path' => null, 'mime' => '', 'is_temp' => false];
+            }
+            $tmpFile = tempnam(sys_get_temp_dir(), 'dv_blob_');
+            if ($tmpFile === false || @file_put_contents($tmpFile, $bytes) === false) {
+                if (is_string($tmpFile) && is_file($tmpFile)) {
+                    @unlink($tmpFile);
+                }
+                error_log('DocVault failed to write temp preview file for document #' . $documentId);
+                return ['ok' => false, 'status' => 'missing_file', 'document' => $doc, 'full_path' => null, 'mime' => '', 'is_temp' => false];
+            }
+            $fullPath = $tmpFile;
+            $isTemp = true;
+        } else {
+            $fullPath = self::resolveSafeFilePath((string) $doc['file_path']);
+            if ($fullPath === null) {
+                error_log('DocVault missing or unsafe file path for preview of document #' . $documentId);
+                return ['ok' => false, 'status' => 'missing_file', 'document' => $doc, 'full_path' => null, 'mime' => '', 'is_temp' => false];
+            }
         }
+
+        $cleanupTemp = static function () use ($isTemp, $fullPath): void {
+            if ($isTemp && $fullPath !== null && is_file($fullPath)) {
+                @unlink($fullPath);
+            }
+        };
 
         $storedMime = strtolower((string) $doc['file_type']);
         $allowedMimes = array_values(array_unique(self::allowedTypes()));
         if (!in_array($storedMime, $allowedMimes, true)) {
-            return ['ok' => false, 'status' => 'unsupported', 'document' => $doc, 'full_path' => $fullPath, 'mime' => ''];
+            $cleanupTemp();
+            return ['ok' => false, 'status' => 'unsupported', 'document' => $doc, 'full_path' => null, 'mime' => '', 'is_temp' => false];
         }
 
         $finfo = new finfo(FILEINFO_MIME_TYPE);
         $actualMime = $finfo->file($fullPath);
         if (!is_string($actualMime) || $actualMime === '') {
-            return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => ''];
+            $cleanupTemp();
+            return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => '', 'is_temp' => false];
         }
 
         if ($storedMime === self::DOCX_MIME) {
             $docxCandidates = [self::DOCX_MIME, 'application/zip', 'application/x-zip-compressed', 'application/octet-stream'];
             if (!in_array($actualMime, $docxCandidates, true) || !self::isValidDocxArchive($fullPath)) {
-                return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => ''];
+                $cleanupTemp();
+                return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => '', 'is_temp' => false];
             }
-            return ['ok' => true, 'status' => 'ok', 'document' => $doc, 'full_path' => $fullPath, 'mime' => self::DOCX_MIME];
+            return ['ok' => true, 'status' => 'ok', 'document' => $doc, 'full_path' => $fullPath, 'mime' => self::DOCX_MIME, 'is_temp' => $isTemp];
         }
 
         if (strtolower($actualMime) !== $storedMime) {
-            return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => ''];
+            $cleanupTemp();
+            return ['ok' => false, 'status' => 'mime_mismatch', 'document' => $doc, 'full_path' => null, 'mime' => '', 'is_temp' => false];
         }
 
-        return ['ok' => true, 'status' => 'ok', 'document' => $doc, 'full_path' => $fullPath, 'mime' => $storedMime];
+        return ['ok' => true, 'status' => 'ok', 'document' => $doc, 'full_path' => $fullPath, 'mime' => $storedMime, 'is_temp' => $isTemp];
     }
 
     /**
@@ -803,26 +889,37 @@ final class Document
     }
 
     /**
-     * Verify ownership, locate the physical file safely, and log the download event.
+     * Verify ownership, locate the physical file (or load DB BLOB), and log the download event.
      *
-     * @return array{ok: bool, status: string, document: ?array<string, mixed>, full_path: ?string}
+     * @return array{ok: bool, status: string, document: ?array<string, mixed>, full_path: ?string, file_data: ?string}
      */
     public static function prepareDownload(int $userId, int $documentId): array
     {
         $doc = self::findForUser($documentId, $userId);
         if ($doc === null) {
-            return ['ok' => false, 'status' => 'not_found', 'document' => null, 'full_path' => null];
+            return ['ok' => false, 'status' => 'not_found', 'document' => null, 'full_path' => null, 'file_data' => null];
+        }
+
+        if (self::useDatabaseStorage()) {
+            $bytes = self::fetchFileData($userId, $documentId);
+            if ($bytes === null) {
+                return ['ok' => false, 'status' => 'missing_file', 'document' => $doc, 'full_path' => null, 'file_data' => null];
+            }
+
+            self::recordActivity(Database::connection(), $userId, $documentId, 'download', (string) $doc['title']);
+
+            return ['ok' => true, 'status' => 'ok', 'document' => $doc, 'full_path' => null, 'file_data' => $bytes];
         }
 
         $fullPath = self::resolveSafeFilePath((string) $doc['file_path']);
         if ($fullPath === null) {
             error_log('DocVault missing or unsafe file path for document #' . $documentId);
-            return ['ok' => false, 'status' => 'missing_file', 'document' => $doc, 'full_path' => null];
+            return ['ok' => false, 'status' => 'missing_file', 'document' => $doc, 'full_path' => null, 'file_data' => null];
         }
 
         self::recordActivity(Database::connection(), $userId, $documentId, 'download', (string) $doc['title']);
 
-        return ['ok' => true, 'status' => 'ok', 'document' => $doc, 'full_path' => $fullPath];
+        return ['ok' => true, 'status' => 'ok', 'document' => $doc, 'full_path' => $fullPath, 'file_data' => null];
     }
 
     /**
@@ -854,9 +951,10 @@ final class Document
 
             $title = (string) $row['title'];
             $relativePath = (string) $row['file_path'];
-            $fullPath = self::resolveSafeFilePath($relativePath);
+            $useDbStorage = self::useDatabaseStorage();
+            $fullPath = $useDbStorage ? null : self::resolveSafeFilePath($relativePath);
 
-            // Delete DB row first inside the transaction (cascades notifications, sets activity.document_id = NULL)
+            // Delete DB row first inside the transaction (cascades notifications, sets activity.document_id = NULL, removes file_data BLOB)
             $delStmt = $pdo->prepare('DELETE FROM documents WHERE id = :id AND user_id = :user_id');
             $delStmt->bindValue(':id', $documentId, PDO::PARAM_INT);
             $delStmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
@@ -865,8 +963,8 @@ final class Document
             // Record delete activity with title snapshot (document_id is NULL since document is deleted)
             self::recordActivity($pdo, $userId, null, 'delete', $title);
 
-            // Remove physical file before committing so an unlink failure rolls back the DB change
-            if ($fullPath !== null && is_file($fullPath)) {
+            // Remove physical file in local mode before committing so an unlink failure rolls back the DB change
+            if (!$useDbStorage && $fullPath !== null && is_file($fullPath)) {
                 if (!@unlink($fullPath)) {
                     $pdo->rollBack();
                     error_log('DocVault failed to delete physical file for document #' . $documentId);
